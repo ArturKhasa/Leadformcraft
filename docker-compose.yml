@@ -1,0 +1,41 @@
+# Production stack for leadformcraft.ru. PostgreSQL is external (see DB_* in .env).
+services:
+    app:
+        build:
+            context: .
+            dockerfile: _docker/app/Dockerfile
+        container_name: leadformcraft-app
+        restart: unless-stopped
+        volumes:
+            - ./:/var/www
+            - ./_docker/php-fpm/www.conf:/usr/local/etc/php-fpm.d/www.conf:ro
+
+    nginx:
+        image: nginx:1.29-alpine
+        container_name: leadformcraft-nginx
+        restart: unless-stopped
+        depends_on:
+            - app
+        command: ['/bin/sh', '/etc/nginx/project/start.sh']
+        ports:
+            - '80:80'
+            - '443:443'
+        volumes:
+            - ./public:/var/www/public:ro
+            # target of the public/storage symlink
+            - ./storage/app/public:/var/www/storage/app/public:ro
+            - ./_docker/nginx:/etc/nginx/project:ro
+            - /etc/letsencrypt:/etc/letsencrypt:ro
+            - certbot-www:/var/www/certbot:ro
+
+    # One-off runs only, see _docker/ssl.sh
+    certbot:
+        image: certbot/certbot
+        profiles: ['certbot']
+        volumes:
+            - /etc/letsencrypt:/etc/letsencrypt
+            - /var/lib/letsencrypt:/var/lib/letsencrypt
+            - certbot-www:/var/www/certbot
+
+volumes:
+    certbot-www:

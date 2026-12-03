@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Http\Controllers\PublicForms;
+
+use App\Enums\LeadStatus;
+use App\Enums\WebhookEvent;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\PublicLeadRequest;
+use App\Http\Resources\PublicFormResource;
+use App\Models\Form;
+use App\Models\Lead;
+use App\Support\WebhookDispatcher;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class PublicFormController extends Controller
+{
+    public function show(Request $request, Form $form): PublicFormResource
+    {
+        abort_unless($form->isActive(), 404);
+
+        $visitor = $this->validateVisitor($request);
+
+        return (new PublicFormResource($form->load('blocks')))->additional([
+            'alreadySubmitted' => $form->submit_once && $visitor !== null && $this->hasSubmitted($form, $visitor),
+        ]);
+    }
+
+    public function view(Request $request, Form $form): JsonResponse
+    {
+        abort_unless($form->isActive(), 404);
+
+        $form->views()->create(['visitor_id' => $this->validateVisitor($request), 'created_at' => now()]);
+
+        return response()->json(status: 204);
+    }
+
+    /**
+     * Сохраняет незавершённые ответы, чтобы заявку можно было отметить упущенной.
+     */
+    public function draft(PublicLeadRequest $request, Form $form): JsonResponse
+    {
+        $attributes = $request->leadAttributes();
+
+        if ($form->submit_once && $this->hasSubmitted($form, $attributes['visitor_id'])) {
+            return response()->json(status: 204);
+        }
+
+        $draft = $this->findDraft($form, $attributes['visitor_id']);
+
+        if ($draft === null && $attributes['answers'] === []) {
+            return response()->json(status: 204);
+        }
+
+        ($draft ?? $form->leads()->make(['status' => LeadStatus::Draft]))->fill($attributes)->save();
+
+        return response()->json(status: 204);
+    }
+
+    public function submit(PublicLeadRequest $request, Form $form, WebhookDispatcher $webhooks): JsonResponse
+    {
+        $attributes = $request->leadAttributes();
+
+        $lead = DB::transaction(function () use ($form, $attributes): ?Lead {
+            Form::whereKey($form->id)->lockForUpdate()->first();
+
+            if ($form->submit_once && $this->hasSubmitted($form, $attributes['visitor_id'], $attributes['phone'], $attributes['email'])) {
+                return null;
+            }
+
+            $lead = $this->findDraft($form, $attributes['visitor_id']) ?? $form->leads()->make();
+            $lead->fill([...$attributes, 'status' => LeadStatus::Completed, 'completed_at' => now()])->save();
+
+            return $lead;
+        });
+
+        if ($lead === null) {
+            return response()->json(['message' => 'Вы уже отправили эту форму.'], 409);
+        }
+
+        $lead->setRelation('form', $form);
+        $webhooks->dispatch($lead, WebhookEvent::LeadCompleted);
+
+        return response()->json(['id' => $lead->id], 201);
+    }
+
+    private function validateVisitor(Request $request): ?string
+    {
+        return $request->validate([
+            'visitorId' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
+        ])['visitorId'] ?? null;
+    }
+
+    private function findDraft(Form $form, string $visitorId): ?Lead
+    {
+        return $form->leads()
+            ->where('status', LeadStatus::Draft)
+            ->where('visitor_id', $visitorId)
+            ->latest()
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function hasSubmitted(Form $form, string $visitorId, ?string $phone = null, ?string $email = null): bool
+    {
+        return $form->completedLeads()
+            ->where(function (Builder $query) use ($visitorId, $phone, $email): void {
+                $query->where('visitor_id', $visitorId)
+                    ->when($phone, fn (Builder $query) => $query->orWhere('phone', $phone))
+                    ->when($email, fn (Builder $query) => $query->orWhere('email', $email));
+            })
+            ->exists();
+    }
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=LeadFormConstructor: daily certificate renewal check
+
+[Timer]
+OnCalendar=*-*-* 04:17:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

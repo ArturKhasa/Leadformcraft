@@ -1,0 +1,77 @@
+<?php
+
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\FormAnalyticsController;
+use App\Http\Controllers\FormBlockController;
+use App\Http\Controllers\FormController;
+use App\Http\Controllers\FormWebhookController;
+use App\Http\Controllers\ImageController;
+use App\Http\Controllers\LeadController;
+use App\Http\Controllers\PublicForms\PublicFormController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('api')->group(function () {
+    Route::middleware(['guest', 'throttle:10,1'])->group(function () {
+        Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/login', [AuthController::class, 'login']);
+    });
+
+    Route::middleware('auth')->group(function () {
+        Route::get('/user', [AuthController::class, 'user']);
+        Route::post('/logout', [AuthController::class, 'logout']);
+
+        Route::post('/images', [ImageController::class, 'store'])->middleware('throttle:60,1')->name('images.store');
+
+        Route::get('/forms', [FormController::class, 'index'])->name('forms.index');
+        Route::post('/forms', [FormController::class, 'store'])->name('forms.store');
+
+        Route::prefix('forms/{form}')->scopeBindings()->group(function () {
+            Route::middleware('can:view,form')->group(function () {
+                Route::get('/', [FormController::class, 'show'])->name('forms.show');
+                Route::get('/webhook', [FormWebhookController::class, 'show'])->name('forms.webhook.show');
+                Route::get('/webhook/deliveries', [FormWebhookController::class, 'deliveries'])->name('forms.webhook.deliveries');
+                Route::get('/leads', [LeadController::class, 'index'])->name('forms.leads.index');
+                Route::get('/leads/filters', [LeadController::class, 'filters'])->name('forms.leads.filters');
+                Route::get('/analytics', FormAnalyticsController::class)->name('forms.analytics');
+            });
+
+            Route::middleware('can:update,form')->group(function () {
+                Route::patch('/', [FormController::class, 'update'])->name('forms.update');
+
+                Route::post('/blocks', [FormBlockController::class, 'store'])->name('forms.blocks.store');
+                Route::post('/blocks/reorder', [FormBlockController::class, 'reorder'])->name('forms.blocks.reorder');
+                Route::patch('/blocks/{block}', [FormBlockController::class, 'update'])->name('forms.blocks.update');
+                Route::delete('/blocks/{block}', [FormBlockController::class, 'destroy'])->name('forms.blocks.destroy');
+
+                Route::put('/webhook', [FormWebhookController::class, 'update'])->name('forms.webhook.update');
+                Route::post('/webhook/test', [FormWebhookController::class, 'test'])
+                    ->middleware('throttle:10,1')
+                    ->name('forms.webhook.test');
+                Route::post('/webhook/deliveries/{delivery}/retry', [FormWebhookController::class, 'retry'])
+                    ->middleware('throttle:30,1')
+                    ->name('forms.webhook.retry');
+
+                Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])->name('forms.leads.destroy');
+            });
+
+            Route::delete('/', [FormController::class, 'destroy'])->middleware('can:delete,form')->name('forms.destroy');
+        });
+    });
+
+    // Картинки показываются на публичных формах, поэтому доступны без входа по неугадываемому id.
+    Route::get('/images/{image}', [ImageController::class, 'show'])->name('images.show');
+
+    // Публичный API формы: без сессии посетителя и без CSRF (форма может быть встроена в чужой сайт).
+    Route::prefix('public/forms/{form}')->middleware('throttle:120,1')->group(function () {
+        Route::get('/', [PublicFormController::class, 'show'])->name('public.forms.show');
+        Route::post('/views', [PublicFormController::class, 'view'])->name('public.forms.view');
+        Route::put('/draft', [PublicFormController::class, 'draft'])->name('public.forms.draft');
+        Route::post('/leads', [PublicFormController::class, 'submit'])->middleware('throttle:20,1')->name('public.forms.submit');
+    });
+});
+
+// Публичная страница формы.
+Route::view('/f/{form}', 'app')->whereUuid('form')->name('forms.public');
+
+// SPA: все остальные адреса отдаёт Vue Router.
+Route::view('/{any?}', 'app')->where('any', '^(?!api(/|$)|up$).*');

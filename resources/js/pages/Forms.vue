@@ -1,0 +1,177 @@
+<script setup>
+import { onMounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import api from '../api';
+import AppLayout from '../layouts/AppLayout.vue';
+import { imageUrl, themeGradient } from '../lib/constants';
+import { errorMessage, formatDate } from '../lib/format';
+
+const router = useRouter();
+
+const filters = reactive({ status: 'active', search: '', sort: 'created', page: 1 });
+const forms = ref([]);
+const totals = ref({ active: 0, archive: 0 });
+const lastPage = ref(1);
+const loading = ref(true);
+const creating = ref(false);
+const message = ref('');
+
+let searchTimer = null;
+
+async function load() {
+    loading.value = true;
+    message.value = '';
+
+    try {
+        const { data } = await api.get('/forms', { params: { ...filters, search: filters.search || undefined } });
+        forms.value = data.data;
+        totals.value = data.totals;
+        lastPage.value = data.meta.last_page;
+    } catch (error) {
+        message.value = errorMessage(error, 'Не удалось загрузить формы.');
+    } finally {
+        loading.value = false;
+    }
+}
+
+onMounted(load);
+
+watch(
+    () => [filters.status, filters.sort],
+    () => {
+        filters.page = 1;
+        load();
+    },
+);
+
+watch(() => filters.page, load);
+
+function onSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        filters.page = 1;
+        load();
+    }, 300);
+}
+
+async function createForm() {
+    creating.value = true;
+    message.value = '';
+
+    try {
+        const { data } = await api.post('/forms');
+        router.push({ name: 'form', params: { id: data.data.id } });
+    } catch (error) {
+        message.value = errorMessage(error, 'Не удалось создать форму.');
+    } finally {
+        creating.value = false;
+    }
+}
+
+async function setStatus(form, status) {
+    try {
+        await api.patch(`/forms/${form.id}`, { status });
+        await load();
+    } catch (error) {
+        message.value = errorMessage(error);
+    }
+}
+
+async function remove(form) {
+    if (!confirm(`Удалить форму «${form.name}» вместе со всеми заявками? Это действие нельзя отменить.`)) {
+        return;
+    }
+
+    try {
+        await api.delete(`/forms/${form.id}`);
+        await load();
+    } catch (error) {
+        message.value = errorMessage(error);
+    }
+}
+</script>
+
+<template>
+    <AppLayout>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <h1 class="text-2xl font-semibold text-neutral-900">Лид-формы</h1>
+            <button type="button" class="btn btn-primary" :disabled="creating" @click="createForm">
+                {{ creating ? 'Создаём…' : 'Создать форму' }}
+            </button>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+            <div class="flex rounded-md border border-neutral-300 bg-white p-0.5 text-sm" role="tablist" aria-label="Статус форм">
+                <button
+                    v-for="option in [
+                        { code: 'active', label: 'Активные' },
+                        { code: 'archive', label: 'Архив' },
+                    ]"
+                    :key="option.code"
+                    type="button"
+                    role="tab"
+                    :aria-selected="filters.status === option.code"
+                    class="rounded px-3 py-1.5"
+                    :class="filters.status === option.code ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
+                    @click="filters.status = option.code"
+                >
+                    {{ option.label }} · {{ totals[option.code] }}
+                </button>
+            </div>
+            <input v-model="filters.search" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию" class="input max-w-xs" @input="onSearch" />
+            <select v-model="filters.sort" aria-label="Сортировка" class="input w-auto">
+                <option value="created">Сначала новые</option>
+                <option value="updated">Недавно изменённые</option>
+                <option value="name">По названию</option>
+            </select>
+        </div>
+
+        <p v-if="message" role="alert" class="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ message }}</p>
+
+        <p v-if="loading && !forms.length" class="mt-10 text-neutral-500" role="status">Загрузка…</p>
+
+        <div v-else-if="!forms.length" class="card mt-6 p-10 text-center">
+            <p class="text-neutral-700">{{ filters.search ? 'Ничего не найдено.' : filters.status === 'active' ? 'У вас пока нет форм.' : 'Архив пуст.' }}</p>
+            <button v-if="filters.status === 'active' && !filters.search" type="button" class="btn btn-primary mt-4" :disabled="creating" @click="createForm">
+                Создать первую форму
+            </button>
+        </div>
+
+        <ul v-else class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <li v-for="form in forms" :key="form.id" class="card flex flex-col overflow-hidden">
+                <RouterLink :to="{ name: 'form', params: { id: form.id } }" class="block">
+                    <div
+                        class="h-20 bg-cover bg-center"
+                        :style="form.coverImageId ? { backgroundImage: `url(${imageUrl(form.coverImageId)})` } : { background: themeGradient(form.theme) }"
+                    />
+                    <div class="p-4">
+                        <h2 class="truncate font-semibold text-neutral-900">{{ form.name }}</h2>
+                        <p class="mt-1 text-sm text-neutral-500">Создана {{ formatDate(form.createdAt) }}</p>
+                        <dl class="mt-3 flex gap-6 text-sm">
+                            <div>
+                                <dt class="text-neutral-500">Просмотры</dt>
+                                <dd class="font-medium text-neutral-900">{{ form.viewsCount }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-neutral-500">Заявки</dt>
+                                <dd class="font-medium text-neutral-900">{{ form.leadsCount }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </RouterLink>
+                <div class="mt-auto flex gap-2 border-t border-neutral-200 p-3">
+                    <RouterLink :to="{ name: 'form', params: { id: form.id }, query: { tab: 'leads' } }" class="btn">Заявки</RouterLink>
+                    <button v-if="form.status === 'active'" type="button" class="btn" @click="setStatus(form, 'archive')">В архив</button>
+                    <button v-else type="button" class="btn" @click="setStatus(form, 'active')">Вернуть</button>
+                    <button type="button" class="btn btn-danger ml-auto" @click="remove(form)">Удалить</button>
+                </div>
+            </li>
+        </ul>
+
+        <nav v-if="lastPage > 1" class="mt-6 flex items-center justify-center gap-3 text-sm" aria-label="Страницы">
+            <button type="button" class="btn" :disabled="filters.page <= 1" @click="filters.page--">Назад</button>
+            <span class="text-neutral-600">{{ filters.page }} из {{ lastPage }}</span>
+            <button type="button" class="btn" :disabled="filters.page >= lastPage" @click="filters.page++">Вперёд</button>
+        </nav>
+    </AppLayout>
+</template>

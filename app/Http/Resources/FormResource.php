@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Form;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Form
+ */
+class FormResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'status' => $this->status->value,
+            'companyTitle' => $this->company_title,
+            'title' => $this->title,
+            'description' => $this->description,
+            'avatarImageId' => $this->avatar_image_id,
+            'coverEnabled' => $this->cover_enabled,
+            'coverImageId' => $this->cover_image_id,
+            'theme' => $this->theme,
+            'buttonText' => $this->button_text,
+            'successTitle' => $this->success_title,
+            'successMessage' => $this->success_message,
+            'successUrl' => $this->success_url,
+            'submitOnce' => $this->submit_once,
+            'privacyEnabled' => $this->privacy_enabled,
+            'privacyUrl' => $this->privacy_url,
+            'publicUrl' => route('forms.public', ['form' => $this->id]),
+            'blocks' => FormBlockResource::collection($this->whenLoaded('blocks')),
+            'viewsCount' => $this->whenCounted('views'),
+            'leadsCount' => $this->whenCounted('completedLeads'),
+            'createdAt' => $this->created_at,
+            'updatedAt' => $this->updated_at,
+        ];
+    }
+}
