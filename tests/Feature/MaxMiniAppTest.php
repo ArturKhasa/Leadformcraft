@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\BlockType;
+use App\Enums\LeadStatus;
 use App\Enums\WebhookEvent;
 use App\Models\Form;
 use App\Models\FormBlock;
@@ -273,6 +274,82 @@ class MaxMiniAppTest extends TestCase
         ], $headers)->assertConflict();
 
         $this->assertDatabaseCount('leads', 1);
+    }
+
+    public function test_person_who_opened_form_in_max_and_typed_nothing_is_kept_as_opened_lead(): void
+    {
+        [$form, $bot, $name] = $this->formWithBot();
+        $url = "/api/public/forms/{$form->id}";
+        $headers = $this->maxHeaders($this->initData());
+
+        // Открыл дважды и ничего не ввёл: запись одна.
+        $this->postJson("{$url}/views?maxBot=romashka_bot", ['visitorId' => 'browser-1'], $headers)->assertNoContent();
+        $this->postJson("{$url}/views?maxBot=romashka_bot", ['visitorId' => 'browser-1'], $headers)->assertNoContent();
+        $this->putJson("{$url}/draft?maxBot=romashka_bot", ['visitorId' => 'browser-1', 'values' => []], $headers)->assertNoContent();
+
+        $lead = Lead::sole();
+        $this->assertFalse($lead->started);
+        $this->assertSame(LeadStatus::Draft, $lead->status);
+        $this->assertSame([7827816, 400925130, $bot->id], [$lead->max_user_id, $lead->max_chat_id, $lead->max_bot_id]);
+
+        // Через полчаса бездействия он становится «открыл и ушёл»: виден в своём фильтре, но не среди упущенных.
+        $this->travel(config('leadforms.missed_after_minutes') + 1)->minutes();
+        $this->artisan('leads:mark-missed')->assertSuccessful();
+
+        $this->actingAs($form->user);
+        $this->getJson("/api/forms/{$form->id}/leads?status=missed")->assertJsonCount(0, 'data');
+        $this->getJson("/api/forms/{$form->id}/leads?status=opened")
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.started', false)
+            ->assertJsonPath('data.0.max.chatId', 400925130)
+            ->assertJsonPath('data.0.stoppedAt.blockId', $name->id);
+        $this->getJson("/api/forms/{$form->id}/leads")->assertJsonCount(1, 'data');
+    }
+
+    public function test_opened_lead_becomes_started_when_the_person_begins_to_type(): void
+    {
+        [$form, , $name] = $this->formWithBot();
+        $url = "/api/public/forms/{$form->id}";
+        $headers = $this->maxHeaders($this->initData());
+
+        $this->postJson("{$url}/views?maxBot=romashka_bot", ['visitorId' => 'browser-1'], $headers)->assertNoContent();
+        $this->putJson("{$url}/draft?maxBot=romashka_bot", ['visitorId' => 'browser-1', 'values' => [$name->id => 'Артур']], $headers)->assertNoContent();
+
+        $lead = Lead::sole();
+        $this->assertTrue($lead->started);
+        $this->assertSame('Артур', $lead->name);
+    }
+
+    public function test_person_who_left_and_came_back_later_continues_the_same_lead(): void
+    {
+        [$form, , $name, $phone] = $this->formWithBot();
+        $url = "/api/public/forms/{$form->id}";
+
+        $this->postJson("{$url}/views?maxBot=romashka_bot", ['visitorId' => 'browser-1'], $this->maxHeaders($this->initData()))->assertNoContent();
+        $this->travel(config('leadforms.missed_after_minutes') + 1)->minutes();
+        $this->artisan('leads:mark-missed')->assertSuccessful();
+        $this->assertSame(LeadStatus::Missed, Lead::sole()->status);
+
+        $this->postJson("{$url}/leads?maxBot=romashka_bot", [
+            'visitorId' => 'browser-1', 'values' => [$name->id => 'Артур', $phone->id => '+79991234567'], 'privacy' => true,
+        ], $this->maxHeaders($this->initData()))->assertCreated();
+
+        $lead = Lead::sole();
+        $this->assertSame(LeadStatus::Completed, $lead->status);
+        $this->assertTrue($lead->started);
+        $this->assertNull($lead->missed_at);
+    }
+
+    public function test_view_outside_max_creates_no_lead(): void
+    {
+        [$form] = $this->formWithBot();
+
+        $this->postJson("/api/public/forms/{$form->id}/views", ['visitorId' => 'browser-1'])->assertNoContent();
+        $this->postJson("/api/public/forms/{$form->id}/views?maxBot=romashka_bot", ['visitorId' => 'browser-1'], $this->maxHeaders($this->initData(token: 'forged')))
+            ->assertNoContent();
+
+        $this->assertDatabaseCount('leads', 0);
+        $this->assertDatabaseCount('form_views', 2);
     }
 
     public function test_browser_cannot_claim_visitor_id_reserved_for_max_accounts(): void

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\LeadStatus;
 use App\Models\Form;
+use App\Support\LeadProgress;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -40,7 +41,7 @@ class FormAnalyticsController extends Controller
 
         $views = $this->countByDay($form->views()->getQuery(), $from, $to);
         $completed = $this->countByDay($form->leads()->where('status', LeadStatus::Completed)->getQuery(), $from, $to);
-        $missed = $this->countByDay($form->leads()->where('status', LeadStatus::Missed)->getQuery(), $from, $to);
+        $missed = $this->countByDay($form->leads()->where('status', LeadStatus::Missed)->where('started', true)->getQuery(), $from, $to);
 
         $days = [];
 
@@ -67,8 +68,34 @@ class FormAnalyticsController extends Controller
                 'conversion' => $totalViews > 0 ? round(min($totalLeads / $totalViews, 1) * 100, 1) : 0,
             ],
             'days' => $days,
+            'funnel' => $this->funnel($form, $from, $to, $totalLeads),
             'breakdowns' => $this->breakdowns($form, $from, $to),
         ]);
+    }
+
+    /**
+     * Путь посетителей по форме: открыли, начали заполнять, дошли до каждого поля, отправили.
+     *
+     * @return array<string, mixed>
+     */
+    private function funnel(Form $form, CarbonImmutable $from, CarbonImmutable $to, int $completed): array
+    {
+        $views = $form->views()->toBase()->whereBetween('created_at', [$from, $to]);
+
+        $started = $form->leads()->toBase()
+            ->where('started', true)
+            ->whereBetween('created_at', [$from, $to])
+            ->orderBy('id')
+            ->select(['id', 'status', 'answers']);
+
+        return [
+            // Один человек может открыть форму несколько раз, поэтому считаем посетителей, а не просмотры.
+            'visitors' => (clone $views)->whereNotNull('visitor_id')->distinct()->count('visitor_id')
+                + (clone $views)->whereNull('visitor_id')->count(),
+            'started' => (clone $started)->count(),
+            'completed' => $completed,
+            ...(new LeadProgress($form->loadMissing('blocks')))->funnel($started->lazy(500)),
+        ];
     }
 
     /**

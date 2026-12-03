@@ -28,10 +28,13 @@ const SAMPLE = `{
     "id": "…",
     "status": "completed",
     "createdAt": "…", "completedAt": "…", "missedAt": null,
+    "started": true,
+    "stoppedAt": null,
     "contacts": { "firstName": "Иван", "phone": "+79990000000", "email": "ivan@example.com" },
     "answers": [{ "blockId": "…", "question": "Как дела?", "options": ["Хорошо"], "freeText": "" }],
     "fields": [{ "blockId": "…", "type": "InputFirstName", "label": "Имя", "value": "Иван" }],
     "source": "vk.com",
+    "max": null,
     "utm": { "source": "vk", "medium": "cpc", "campaign": null, "content": null, "term": null },
     "referrer": "…", "pageUrl": "…", "ip": "…", "userAgent": "…",
     "device": { "platform": "Смартфон", "os": "iOS", "browser": "Safari" },
@@ -242,6 +245,16 @@ function changePage(shift) {
 
             <h3 class="mt-2 font-medium text-neutral-900">Проверка подписи (PHP)</h3>
             <pre class="overflow-auto rounded bg-neutral-100 p-3 text-xs">{{ VERIFY }}</pre>
+
+            <h3 class="mt-2 font-medium text-neutral-900">Упущенные заявки</h3>
+            <p>
+                В событии <code class="rounded bg-neutral-100 px-1">lead.missed</code> поле
+                <code class="rounded bg-neutral-100 px-1">stoppedAt</code> — это
+                <code class="rounded bg-neutral-100 px-1">{ "blockId", "label" }</code> поля, на котором человек остановился, или null, если он
+                заполнил всё и не нажал кнопку. Если форма открыта в чат-боте MAX, в <code class="rounded bg-neutral-100 px-1">max</code> приходят
+                <code class="rounded bg-neutral-100 px-1">userId</code> и <code class="rounded bg-neutral-100 px-1">chatId</code> — по ним бот может
+                написать человеку. <code class="rounded bg-neutral-100 px-1">"started": false</code> значит, что он открыл форму и ничего не ввёл.
+            </p>
 
             <h3 class="mt-2 font-medium text-neutral-900">Тело запроса</h3>
             <pre class="max-h-112 overflow-auto rounded bg-neutral-100 p-3 text-xs">{{ SAMPLE }}</pre>

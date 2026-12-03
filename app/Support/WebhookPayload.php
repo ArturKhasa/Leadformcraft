@@ -31,6 +31,12 @@ final class WebhookPayload
                 'createdAt' => $lead->created_at?->toIso8601String(),
                 'completedAt' => $lead->completed_at?->toIso8601String(),
                 'missedAt' => $lead->missed_at?->toIso8601String(),
+                // started: false — человек открыл форму в MAX и ничего не ввёл
+                'started' => (bool) $lead->started,
+                // Поле, на котором остановился тот, кто не отправил форму; null — заполнил всё
+                'stoppedAt' => $lead->status === LeadStatus::Completed
+                    ? null
+                    : (new LeadProgress($lead->form->loadMissing('blocks')))->stoppedAt($answers),
                 'contacts' => (object) LeadAnswers::contacts($answers),
                 'answers' => self::questions($answers),
                 'fields' => $answers,

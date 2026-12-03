@@ -10,6 +10,7 @@ use App\Http\Resources\PublicFormResource;
 use App\Models\Form;
 use App\Models\Lead;
 use App\Support\Max\MaxLaunchResolver;
+use App\Support\UserAgent;
 use App\Support\WebhookDispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -36,9 +37,27 @@ class PublicFormController extends Controller
     {
         abort_unless($form->isActive(), 404);
 
-        $launch = $max->resolve($request, $form)[1] ?? null;
+        [$bot, $launch] = $max->resolve($request, $form) ?? [null, null];
 
         $form->views()->create(['visitor_id' => $launch?->visitorId() ?? $this->validateVisitor($request), 'created_at' => now()]);
+
+        // В MAX известно, кто открыл форму: запоминаем его сразу, чтобы не потерять, если он ничего не введёт.
+        if ($launch !== null && ! $form->leads()->where('visitor_id', $launch->visitorId())->exists()) {
+            $form->leads()->create([
+                'status' => LeadStatus::Draft,
+                'started' => false,
+                'visitor_id' => $launch->visitorId(),
+                'max_bot_id' => $bot->id,
+                'max_user_id' => $launch->userId,
+                'max_chat_id' => $launch->chatId,
+                'max_name' => $launch->fullName(),
+                'max_username' => $launch->username,
+                'source' => 'max',
+                'ip' => $request->ip(),
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 1000) ?: null,
+                ...UserAgent::parse($request->userAgent()),
+            ]);
+        }
 
         return response()->json(status: 204);
     }
@@ -56,11 +75,12 @@ class PublicFormController extends Controller
 
         $draft = $this->findDraft($form, $attributes['visitor_id']);
 
-        if ($draft === null && $attributes['answers'] === []) {
+        // Пустой черновик не создаём и не помечаем начатым того, кто только открыл форму в MAX.
+        if ($attributes['answers'] === [] && ($draft === null || ! $draft->started)) {
             return response()->json(status: 204);
         }
 
-        ($draft ?? $form->leads()->make(['status' => LeadStatus::Draft]))->fill($attributes)->save();
+        ($draft ?? $form->leads()->make())->fill([...$attributes, 'status' => LeadStatus::Draft, 'missed_at' => null])->save();
 
         return response()->json(status: 204);
     }
@@ -77,7 +97,7 @@ class PublicFormController extends Controller
             }
 
             $lead = $this->findDraft($form, $attributes['visitor_id']) ?? $form->leads()->make();
-            $lead->fill([...$attributes, 'status' => LeadStatus::Completed, 'completed_at' => now()])->save();
+            $lead->fill([...$attributes, 'status' => LeadStatus::Completed, 'completed_at' => now(), 'missed_at' => null])->save();
 
             return $lead;
         });
@@ -102,8 +122,11 @@ class PublicFormController extends Controller
 
     private function findDraft(Form $form, string $visitorId): ?Lead
     {
+        // Незавершённая заявка посетителя; тот, кто раньше только открыл форму и вернулся, продолжает ту же запись.
         return $form->leads()
-            ->where('status', LeadStatus::Draft)
+            ->where(fn (Builder $query) => $query
+                ->where('status', LeadStatus::Draft)
+                ->orWhere(fn (Builder $query) => $query->where('status', LeadStatus::Missed)->where('started', false)))
             ->where('visitor_id', $visitorId)
             ->latest()
             ->orderBy('id')

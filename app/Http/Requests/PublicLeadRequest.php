@@ -95,6 +95,7 @@ class PublicLeadRequest extends FormRequest
             'max_name' => $maxLaunch?->fullName(),
             'max_username' => $maxLaunch?->username,
             'answers' => $answers,
+            'started' => true,
             'name' => trim(implode(' ', array_filter([
                 $contacts['lastName'] ?? null, $contacts['firstName'] ?? null, $contacts['middleName'] ?? null,
             ]))) ?: null,

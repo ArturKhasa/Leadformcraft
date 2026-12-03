@@ -45,6 +45,24 @@ async function load() {
     }
 }
 
+/** Шаги воронки: открыли → начали → каждое поле → отправили. Доля считается от открывших форму. */
+const funnel = computed(() => {
+    const data = report.value?.funnel;
+    if (!data) {
+        return [];
+    }
+
+    const base = Math.max(data.visitors, data.started, 1);
+    const row = (key, label, count, stopped = null) => ({ key, label, count, stopped, width: `${Math.round((count / base) * 100)}%`, percent: Math.round((count / base) * 100) });
+
+    return [
+        row('visitors', 'Открыли форму', data.visitors),
+        row('started', 'Начали заполнять', data.started),
+        ...data.steps.map((step) => row(step.blockId, step.label, step.filled, step.stopped)),
+        row('completed', 'Отправили', data.completed, data.stoppedBeforeSubmit),
+    ];
+});
+
 function height(value) {
     return `${Math.round((value / maxPerDay.value) * 100)}%`;
 }
@@ -109,6 +127,42 @@ function share(item, breakdown) {
                         <span>{{ dayLabel.format(new Date(report.to)) }}</span>
                     </div>
                 </div>
+            </section>
+
+            <section class="card p-5" aria-labelledby="funnel-title">
+                <h2 id="funnel-title" class="text-base font-semibold text-neutral-900">Путь по форме</h2>
+                <p class="mt-1 text-sm text-neutral-600">
+                    Сколько посетителей заполнили каждое поле и на каком поле ушли те, кто не отправил форму. Доля — от открывших форму.
+                </p>
+
+                <p v-if="!report.funnel.started" class="mt-4 text-sm text-neutral-500">За этот период никто не начинал заполнять форму.</p>
+                <table v-else class="mt-4 w-full text-sm">
+                    <thead class="sr-only">
+                        <tr>
+                            <th scope="col">Шаг</th>
+                            <th scope="col">Посетителей</th>
+                            <th scope="col">Ушли на этом шаге</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="step in funnel" :key="step.key" class="align-top">
+                            <th scope="row" class="w-2/5 py-1.5 pr-4 text-left font-normal text-neutral-700">
+                                <span class="line-clamp-2" :class="['visitors', 'started', 'completed'].includes(step.key) ? 'font-medium text-neutral-900' : ''">{{ step.label }}</span>
+                            </th>
+                            <td class="py-1.5">
+                                <div class="flex items-center gap-3">
+                                    <div class="h-2.5 min-w-0 flex-1 rounded-full bg-neutral-100">
+                                        <div class="h-full rounded-full bg-brand-600" :style="{ width: step.width }" />
+                                    </div>
+                                    <span class="w-20 shrink-0 text-right text-neutral-900 tabular-nums">{{ step.count }} <span class="text-neutral-500">· {{ step.percent }}%</span></span>
+                                </div>
+                            </td>
+                            <td class="w-36 py-1.5 pl-4 text-right whitespace-nowrap tabular-nums" :class="step.stopped ? 'font-medium text-amber-800' : 'text-neutral-400'">
+                                <template v-if="step.stopped !== null">{{ step.stopped ? `ушли: ${step.stopped}` : '—' }}</template>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </section>
 
             <p v-if="!filledBreakdowns.length" class="text-sm text-neutral-500">Разбивка по источникам и устройствам появится после первых заявок.</p>

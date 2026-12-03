@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\LeadStatus;
 use App\Models\Lead;
+use App\Support\LeadProgress;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,6 +25,12 @@ class LeadResource extends JsonResource
             'phone' => $this->phone,
             'email' => $this->email,
             'answers' => $this->answers,
+            // false — человек открыл форму в MAX и ничего не ввёл
+            'started' => $this->started,
+            // На каком поле остановился тот, кто не отправил форму; null — заполнил всё, но не нажал кнопку
+            'stoppedAt' => $this->status !== LeadStatus::Completed && $this->relationLoaded('form')
+                ? (new LeadProgress($this->form))->stoppedAt($this->answers ?? [])
+                : null,
             'source' => $this->source,
             'utm' => [
                 'source' => $this->utm_source,

@@ -31,6 +31,10 @@ class LeadController extends Controller
             ->orderBy('id')
             ->paginate(20);
 
+        // Форма с блоками нужна ресурсу, чтобы показать, на каком поле остановился посетитель.
+        $form->loadMissing('blocks');
+        $leads->getCollection()->each->setRelation('form', $form);
+
         return LeadResource::collection($leads);
     }
 
@@ -70,7 +74,8 @@ class LeadController extends Controller
     public static function filtered(Request $request, Form $form): HasMany
     {
         $filters = $request->validate([
-            'status' => ['nullable', Rule::in(['all', LeadStatus::Completed->value, LeadStatus::Missed->value])],
+            // opened — открыли форму в MAX и ничего не ввели; missed — начали заполнять и не отправили
+            'status' => ['nullable', Rule::in(['all', 'opened', LeadStatus::Completed->value, LeadStatus::Missed->value])],
             'search' => ['nullable', 'string', 'max:255'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
@@ -86,7 +91,10 @@ class LeadController extends Controller
             ->when(
                 $status === 'all',
                 fn (Builder $query) => $query->where('status', '!=', LeadStatus::Draft),
-                fn (Builder $query) => $query->where('status', $status),
+                fn (Builder $query) => $query
+                    ->where('status', $status === 'opened' ? LeadStatus::Missed : $status)
+                    ->when($status === 'opened', fn (Builder $query) => $query->where('started', false))
+                    ->when($status === LeadStatus::Missed->value, fn (Builder $query) => $query->where('started', true)),
             )
             ->when($filters['from'] ?? null, fn (Builder $query, string $from) => $query->where('created_at', '>=', $from.' 00:00:00'))
             ->when($filters['to'] ?? null, fn (Builder $query, string $to) => $query->where('created_at', '<=', $to.' 23:59:59'))
