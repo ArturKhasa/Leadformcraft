@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BlockType;
 use App\Enums\FormStatus;
 use App\Models\Form;
+use App\Models\FormBlock;
 use App\Models\Lead;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,6 +129,60 @@ class FormTest extends TestCase
         $this->actingAs($stranger)->getJson("/api/forms/{$form->id}/webhook")->assertForbidden();
 
         $this->assertModelExists($form);
+    }
+
+    public function test_copy_keeps_content_blocks_and_webhook_but_not_leads_or_views(): void
+    {
+        $form = Form::factory()->withWebhook()->create([
+            'name' => 'Запись', 'title' => 'Запись на урок', 'theme' => 'violet', 'button_text' => 'Записаться', 'status' => 'archive',
+            'submit_once' => true, 'yandex_metrika_id' => 112928277,
+        ]);
+        $question = FormBlock::factory()->for($form)->question()->create(['position' => 1]);
+        FormBlock::factory()->for($form)->ofType(BlockType::InputPhone)->create(['position' => 2]);
+        Lead::factory()->for($form)->create();
+        $form->views()->create(['created_at' => now()]);
+
+        $response = $this->actingAs($form->user)->postJson("/api/forms/{$form->id}/duplicate");
+
+        $response->assertCreated()
+            ->assertJsonPath('data.name', 'Запись (копия)')
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.title', 'Запись на урок')
+            ->assertJsonPath('data.theme', 'violet')
+            ->assertJsonPath('data.yandexMetrikaId', 112928277)
+            ->assertJsonPath('data.isOwn', true)
+            ->assertJsonPath('data.viewsCount', 0)
+            ->assertJsonPath('data.leadsCount', 0)
+            ->assertJsonCount(2, 'data.blocks')
+            ->assertJsonPath('data.blocks.0.data.name', 'Нужна доставка?');
+
+        $copy = Form::findOrFail($response->json('data.id'));
+        $this->assertNotSame($form->id, $copy->id);
+        $this->assertNotSame($question->id, $response->json('data.blocks.0.id'), 'у блоков копии свои id');
+        $this->assertSame([$form->webhook_url, $form->webhook_secret], [$copy->webhook_url, $copy->webhook_secret]);
+        $this->assertTrue($copy->submit_once);
+        $this->assertSame(0, $copy->leads()->count());
+
+        // Оригинал не изменился.
+        $this->assertSame(['Запись', FormStatus::Archive, 2, 1], [$form->refresh()->name, $form->status, $form->blocks()->count(), $form->leads()->count()]);
+    }
+
+    public function test_admin_copies_form_of_a_member_to_self_and_stranger_cannot_copy(): void
+    {
+        $admin = User::factory()->create();
+        $member = User::factory()->member($admin->workspace)->create();
+        $form = Form::factory()->for($member)->create(['name' => str_repeat('я', 255)]);
+
+        $this->actingAs(User::factory()->create())->postJson("/api/forms/{$form->id}/duplicate")->assertForbidden();
+        $this->actingAs(User::factory()->member($admin->workspace)->create())->postJson("/api/forms/{$form->id}/duplicate")->assertForbidden();
+
+        $id = $this->actingAs($admin)->postJson("/api/forms/{$form->id}/duplicate")->assertCreated()->json('data.id');
+
+        $copy = Form::findOrFail($id);
+        $this->assertSame([$admin->id, $admin->workspace_id], [$copy->user_id, $copy->workspace_id]);
+        $this->assertLessThanOrEqual(255, mb_strlen($copy->name));
+        $this->assertStringEndsWith('(копия)', $copy->name);
+        $this->assertSame(2, Form::count());
     }
 
     public function test_owner_can_delete_form(): void

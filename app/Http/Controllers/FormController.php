@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class FormController extends Controller
@@ -73,6 +74,31 @@ class FormController extends Controller
     public function show(Form $form): FormResource
     {
         return $this->resource($form);
+    }
+
+    /**
+     * Копия формы: оформление, поля, настройки и webhook переносятся, заявки и статистика — нет.
+     * Копия принадлежит тому, кто её сделал (админ может скопировать форму участника себе).
+     */
+    public function duplicate(Request $request, Form $form): JsonResponse
+    {
+        $copy = DB::transaction(function () use ($request, $form): Form {
+            $copy = $form->replicate();
+            $copy->forceFill([
+                'name' => Str::limit($form->name, 245, '…').' (копия)',
+                'status' => FormStatus::Active,
+                'user_id' => $request->user()->id,
+                'workspace_id' => $request->user()->workspace_id,
+            ])->save();
+
+            foreach ($form->blocks as $block) {
+                $copy->blocks()->create(['type' => $block->type, 'position' => $block->position, 'data' => $block->data]);
+            }
+
+            return $copy;
+        });
+
+        return $this->resource($copy)->response()->setStatusCode(201);
     }
 
     public function update(UpdateFormRequest $request, Form $form): FormResource

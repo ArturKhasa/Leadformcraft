@@ -60,6 +60,8 @@ Route::prefix('api')->group(function () {
                     Route::get('/leads', [LeadController::class, 'index'])->name('forms.leads.index');
                     Route::get('/leads/filters', [LeadController::class, 'filters'])->name('forms.leads.filters');
                     Route::get('/analytics', FormAnalyticsController::class)->name('forms.analytics');
+                    // Копию может сделать любой, кто видит форму; копия достаётся ему
+                    Route::post('/duplicate', [FormController::class, 'duplicate'])->middleware('throttle:30,1')->name('forms.duplicate');
                 });
 
                 Route::middleware('can:update,form')->group(function () {

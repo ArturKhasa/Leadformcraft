@@ -15,6 +15,7 @@ const totals = ref({ active: 0, archive: 0 });
 const lastPage = ref(1);
 const loading = ref(true);
 const creating = ref(false);
+const copying = ref(null);
 const message = ref('');
 
 let searchTimer = null;
@@ -66,6 +67,24 @@ async function createForm() {
         message.value = errorMessage(error, 'Не удалось создать форму.');
     } finally {
         creating.value = false;
+    }
+}
+
+async function duplicate(form) {
+    if (copying.value) {
+        return;
+    }
+
+    copying.value = form.id;
+    message.value = '';
+
+    try {
+        const { data } = await api.post(`/forms/${form.id}/duplicate`);
+        router.push({ name: 'form', params: { id: data.data.id } });
+    } catch (error) {
+        message.value = errorMessage(error, 'Не удалось скопировать форму.');
+    } finally {
+        copying.value = null;
     }
 }
 
@@ -165,8 +184,11 @@ async function remove(form) {
                         </dl>
                     </div>
                 </RouterLink>
-                <div class="mt-auto flex gap-2 border-t border-neutral-200 p-3">
+                <div class="mt-auto flex flex-wrap gap-2 border-t border-neutral-200 p-3">
                     <RouterLink :to="{ name: 'form', params: { id: form.id }, query: { tab: 'leads' } }" class="btn">Заявки</RouterLink>
+                    <button type="button" class="btn" :disabled="copying === form.id" :aria-label="`Копировать форму «${form.name}»`" @click="duplicate(form)">
+                        {{ copying === form.id ? 'Копируем…' : 'Копировать' }}
+                    </button>
                     <button v-if="form.status === 'active'" type="button" class="btn" @click="setStatus(form, 'archive')">В архив</button>
                     <button v-else type="button" class="btn" @click="setStatus(form, 'active')">Вернуть</button>
                     <button type="button" class="btn btn-danger ml-auto" @click="remove(form)">Удалить</button>
