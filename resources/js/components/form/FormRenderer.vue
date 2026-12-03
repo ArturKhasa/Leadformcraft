@@ -67,22 +67,16 @@ function toggleOption(block, optionId) {
 
 <template>
     <div class="mx-auto w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-neutral-200">
-        <div
-            v-if="form.coverEnabled"
-            class="h-28 bg-cover bg-center"
-            :style="coverImage ? { backgroundImage: `url(${coverImage})` } : { background: gradient }"
-        />
+        <!-- Загруженная обложка показывается целиком в пропорции 16:9: на баннерах обычно есть текст -->
+        <img v-if="form.coverEnabled && coverImage" :src="coverImage" alt="" class="block aspect-video w-full object-cover" />
+        <div v-else-if="form.coverEnabled" class="h-28" :style="{ background: gradient }" />
 
         <div class="flex flex-col gap-5 px-5 pb-6" :class="form.coverEnabled ? '' : 'pt-6'">
             <header class="flex flex-col gap-2">
-                <div v-if="avatarImage || form.companyTitle" class="flex items-end gap-3" :class="form.coverEnabled && avatarImage ? '-mt-8' : 'mt-4'">
-                    <img
-                        v-if="avatarImage"
-                        :src="avatarImage"
-                        alt=""
-                        class="size-16 shrink-0 rounded-full border-4 border-white bg-white object-cover shadow-sm"
-                    />
-                    <span v-if="form.companyTitle" class="pb-1 text-sm font-medium text-neutral-500">{{ form.companyTitle }}</span>
+                <!-- Аватар и подпись стоят под обложкой, не поверх неё: иначе они закрывают баннер и сами не читаются -->
+                <div v-if="avatarImage || form.companyTitle" class="mt-4 flex items-center gap-3">
+                    <img v-if="avatarImage" :src="avatarImage" alt="" class="size-12 shrink-0 rounded-full bg-neutral-100 object-cover ring-1 ring-neutral-200" />
+                    <span v-if="form.companyTitle" class="min-w-0 text-sm leading-snug font-medium text-neutral-600">{{ form.companyTitle }}</span>
                 </div>
                 <h1 v-if="form.title" class="text-xl font-semibold text-neutral-900" :class="!avatarImage && !form.companyTitle ? 'mt-5' : ''">
                     {{ text(form.title) }}
