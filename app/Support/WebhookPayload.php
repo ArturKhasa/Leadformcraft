@@ -42,6 +42,13 @@ final class WebhookPayload
                     'content' => $lead->utm_content,
                     'term' => $lead->utm_term,
                 ],
+                // Заполнено, если форма открыта в мини-приложении MAX: по chatId бот может написать человеку
+                'max' => $lead->max_user_id === null ? null : [
+                    'userId' => $lead->max_user_id,
+                    'chatId' => $lead->max_chat_id,
+                    'name' => $lead->max_name,
+                    'username' => $lead->max_username,
+                ],
                 'referrer' => $lead->referrer,
                 'pageUrl' => $lead->page_url,
                 'ip' => $lead->ip,

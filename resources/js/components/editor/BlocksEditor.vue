@@ -6,6 +6,7 @@ import { errorMessage } from '../../lib/format';
 import { debounceByKey } from '../../lib/saving';
 import ImagePicker from '../ImagePicker.vue';
 import RichTextEditor from '../RichTextEditor.vue';
+import DateVariableHint from './DateVariableHint.vue';
 
 const props = defineProps({
     form: { type: Object, required: true },
@@ -195,16 +196,18 @@ function removeImage(block, index) {
                         </div>
                     </template>
 
-                    <RichTextEditor
-                        v-else-if="block.type === 'Text'"
-                        :model-value="block.data.doc"
-                        @update:model-value="
-                            (doc) => {
-                                block.data.doc = doc;
-                                changed(block);
-                            }
-                        "
-                    />
+                    <div v-else-if="block.type === 'Text'" class="flex flex-col gap-1.5">
+                        <RichTextEditor
+                            :model-value="block.data.doc"
+                            @update:model-value="
+                                (doc) => {
+                                    block.data.doc = doc;
+                                    changed(block);
+                                }
+                            "
+                        />
+                        <DateVariableHint />
+                    </div>
 
                     <template v-else>
                         <ul v-if="block.data.images.length" class="flex flex-wrap gap-2">

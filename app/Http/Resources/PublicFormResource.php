@@ -33,6 +33,8 @@ class PublicFormResource extends JsonResource
             'successUrl' => $this->success_url,
             'privacyEnabled' => $this->privacy_enabled,
             'privacyUrl' => $this->privacy_url,
+            'yandexMetrikaId' => $this->yandex_metrika_id,
+            'vkPixelId' => $this->vk_pixel_id,
             'blocks' => FormBlockResource::collection($this->blocks),
         ];
     }

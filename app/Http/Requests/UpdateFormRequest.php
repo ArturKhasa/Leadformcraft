@@ -33,6 +33,9 @@ class UpdateFormRequest extends FormRequest
             'submitOnce' => ['sometimes', 'required', 'boolean'],
             'privacyEnabled' => ['sometimes', 'required', 'boolean'],
             'privacyUrl' => ['sometimes', 'nullable', 'string', 'max:2048', 'url:http,https'],
+            // Номера счётчиков попадают в код страницы формы, поэтому только целые числа
+            'yandexMetrikaId' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999999999'],
+            'vkPixelId' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999999999'],
         ];
     }
 

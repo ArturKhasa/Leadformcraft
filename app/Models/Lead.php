@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'status', 'visitor_id', 'name', 'phone', 'email', 'answers', 'source', 'utm_source', 'utm_medium', 'utm_campaign',
     'utm_content', 'utm_term', 'referrer', 'page_url', 'ip', 'user_agent', 'platform', 'os', 'browser', 'locale',
-    'timezone', 'completed_at', 'missed_at',
+    'timezone', 'completed_at', 'missed_at', 'max_bot_id', 'max_user_id', 'max_chat_id', 'max_name', 'max_username',
 ])]
 class Lead extends Model
 {
@@ -35,6 +35,8 @@ class Lead extends Model
         return [
             'status' => LeadStatus::class,
             'answers' => 'array',
+            'max_user_id' => 'integer',
+            'max_chat_id' => 'integer',
             'completed_at' => 'datetime',
             'missed_at' => 'datetime',
         ];

@@ -1,8 +1,10 @@
 <script setup>
 import { computed } from 'vue';
+import { LEAD_GOAL } from '../../lib/analytics';
 import { BUTTON_PRESETS, THEMES } from '../../lib/constants';
 import { successLinkLabel } from '../../lib/successLink';
 import ImagePicker from '../ImagePicker.vue';
+import DateVariableHint from './DateVariableHint.vue';
 import UrlField from '../UrlField.vue';
 
 // Поля формы редактируются на месте: родитель следит за объектом и сохраняет изменения.
@@ -11,6 +13,28 @@ const props = defineProps({
 });
 
 const successLabel = computed(() => successLinkLabel(props.form.successUrl));
+
+const COUNTERS = [
+    {
+        field: 'yandexMetrikaId',
+        label: 'Яндекс Метрика',
+        placeholder: 'Номер счётчика',
+        hint: `В Метрике добавьте цель «JavaScript-событие» с идентификатором ${LEAD_GOAL}.`,
+    },
+    {
+        field: 'vkPixelId',
+        label: 'Пиксель VK Рекламы',
+        placeholder: 'ID пикселя',
+        hint: `В кабинете VK Рекламы добавьте пикселю событие с названием цели ${LEAD_GOAL}.`,
+    },
+];
+
+/** Номер счётчика — только цифры; пустое поле отключает счётчик. */
+function setCounter(field, event) {
+    const digits = event.target.value.replace(/\D/g, '').slice(0, 12);
+    event.target.value = digits;
+    props.form[field] = digits ? Number(digits) : null;
+}
 </script>
 
 <template>
@@ -31,6 +55,7 @@ const successLabel = computed(() => successLinkLabel(props.form.successUrl));
         <div>
             <label for="form-description" class="label">Описание</label>
             <textarea id="form-description" v-model="form.description" rows="3" maxlength="2000" class="input" />
+            <DateVariableHint class="mt-1.5" />
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2">
@@ -105,5 +130,33 @@ const successLabel = computed(() => successLinkLabel(props.form.successUrl));
             Требовать согласие на обработку персональных данных
         </label>
         <UrlField v-if="form.privacyEnabled" id="form-privacy-url" v-model="form.privacyUrl" label="Ссылка на политику конфиденциальности" />
+    </section>
+
+    <section class="card flex flex-col gap-4 p-5" aria-labelledby="counters-settings-title">
+        <div>
+            <h2 id="counters-settings-title" class="text-base font-semibold text-neutral-900">Счётчики рекламы</h2>
+            <p class="mt-1 text-sm text-neutral-600">
+                Открытие формы засчитается как просмотр, отправленная заявка — как цель
+                <code class="rounded bg-neutral-100 px-1">{{ LEAD_GOAL }}</code>.
+            </p>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+            <div v-for="counter in COUNTERS" :key="counter.field">
+                <label :for="`form-${counter.field}`" class="label">{{ counter.label }}</label>
+                <input
+                    :id="`form-${counter.field}`"
+                    :value="form[counter.field] ?? ''"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="12"
+                    :placeholder="counter.placeholder"
+                    :aria-describedby="`form-${counter.field}-hint`"
+                    class="input"
+                    @input="setCounter(counter.field, $event)"
+                />
+                <p :id="`form-${counter.field}-hint`" class="mt-1 text-xs text-neutral-500">{{ counter.hint }}</p>
+            </div>
+        </div>
     </section>
 </template>

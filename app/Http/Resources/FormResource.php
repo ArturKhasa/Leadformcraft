@@ -34,6 +34,8 @@ class FormResource extends JsonResource
             'submitOnce' => $this->submit_once,
             'privacyEnabled' => $this->privacy_enabled,
             'privacyUrl' => $this->privacy_url,
+            'yandexMetrikaId' => $this->yandex_metrika_id,
+            'vkPixelId' => $this->vk_pixel_id,
             'publicUrl' => route('forms.public', ['form' => $this->id]),
             'blocks' => FormBlockResource::collection($this->whenLoaded('blocks')),
             'viewsCount' => $this->whenCounted('views'),

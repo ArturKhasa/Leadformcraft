@@ -7,7 +7,9 @@ use App\Http\Controllers\FormController;
 use App\Http\Controllers\FormWebhookController;
 use App\Http\Controllers\ImageController;
 use App\Http\Controllers\LeadController;
+use App\Http\Controllers\MaxBotController;
 use App\Http\Controllers\PublicForms\PublicFormController;
+use App\Http\Controllers\PublicForms\PublicMaxBotController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->group(function () {
@@ -21,6 +23,11 @@ Route::prefix('api')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
 
         Route::post('/images', [ImageController::class, 'store'])->middleware('throttle:60,1')->name('images.store');
+
+        Route::get('/max-bots', [MaxBotController::class, 'index'])->name('max-bots.index');
+        Route::post('/max-bots', [MaxBotController::class, 'store'])->middleware('throttle:20,1')->name('max-bots.store');
+        Route::patch('/max-bots/{maxBot}', [MaxBotController::class, 'update'])->middleware('can:update,maxBot')->name('max-bots.update');
+        Route::delete('/max-bots/{maxBot}', [MaxBotController::class, 'destroy'])->middleware('can:delete,maxBot')->name('max-bots.destroy');
 
         Route::get('/forms', [FormController::class, 'index'])->name('forms.index');
         Route::post('/forms', [FormController::class, 'store'])->name('forms.store');
@@ -60,6 +67,11 @@ Route::prefix('api')->group(function () {
 
     // Картинки показываются на публичных формах, поэтому доступны без входа по неугадываемому id.
     Route::get('/images/{image}', [ImageController::class, 'show'])->name('images.show');
+
+    // Мини-приложение MAX: форма по умолчанию для кнопки бота.
+    Route::get('/public/max-bots/{maxBot:username}', PublicMaxBotController::class)
+        ->middleware('throttle:120,1')
+        ->name('public.max-bots.show');
 
     // Публичный API формы: без сессии посетителя и без CSRF (форма может быть встроена в чужой сайт).
     Route::prefix('public/forms/{form}')->middleware('throttle:120,1')->group(function () {

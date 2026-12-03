@@ -159,6 +159,9 @@ function utmText(lead) {
                     <span class="font-medium text-neutral-900">{{ lead.name || 'Без имени' }}</span>
                     <a v-if="lead.phone" :href="`tel:${lead.phone}`" class="text-sm text-brand-700 underline">{{ lead.phone }}</a>
                     <a v-if="lead.email" :href="`mailto:${lead.email}`" class="text-sm text-brand-700 underline">{{ lead.email }}</a>
+                    <span v-if="lead.max" class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800" :title="`ID пользователя MAX: ${lead.max.userId}`">
+                        MAX<template v-if="lead.max.name">: {{ lead.max.name }}</template>
+                    </span>
                     <span class="ml-auto text-sm text-neutral-500">{{ formatDateTime(lead.completedAt ?? lead.createdAt) }}</span>
                     <button type="button" class="btn btn-danger px-2" :aria-label="`Удалить заявку ${lead.name || ''}`" @click="remove(lead)">✕</button>
                 </div>

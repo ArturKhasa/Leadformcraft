@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import api from '../../api';
 
 const props = defineProps({
     form: { type: Object, required: true },
@@ -10,6 +11,22 @@ const copied = ref('');
 const embedCode = computed(
     () => `<iframe src="${props.form.publicUrl}" width="100%" height="760" style="border:0;max-width:480px" title="${(props.form.title || props.form.name).replace(/"/g, '&quot;')}"></iframe>`,
 );
+// Свои чат-боты MAX: форма открывается в мини-приложении выбранного бота.
+const maxBots = ref(null);
+const maxBotId = ref(null);
+const maxBot = computed(() => maxBots.value?.find((bot) => bot.id === maxBotId.value) ?? null);
+const maxLink = computed(() => (maxBot.value ? `https://max.ru/${maxBot.value.username}?startapp=${props.form.id}` : ''));
+
+onMounted(async () => {
+    try {
+        const { data } = await api.get('/max-bots');
+        maxBots.value = data.data;
+        maxBotId.value = data.data[0]?.id ?? null;
+    } catch {
+        maxBots.value = [];
+    }
+});
+
 const utmExample = computed(() => `${props.form.publicUrl}?utm_source=vk&utm_medium=cpc&utm_campaign=winter`);
 
 async function copy(key, text) {
@@ -35,6 +52,32 @@ async function copy(key, text) {
                 <input :value="form.publicUrl" readonly aria-label="Ссылка на форму" class="input" @focus="$event.target.select()" />
                 <button type="button" class="btn btn-primary shrink-0" @click="copy('link', form.publicUrl)">{{ copied === 'link' ? 'Скопировано' : 'Копировать' }}</button>
             </div>
+        </section>
+
+        <section class="card flex flex-col gap-3 p-5" aria-labelledby="share-max-title">
+            <h2 id="share-max-title" class="text-base font-semibold text-neutral-900">Мини-приложение MAX</h2>
+            <p class="text-sm text-neutral-600">
+                Форма откроется внутри MAX в вашем чат-боте: имя подставится из профиля, а в заявке сохранится, кто её оставил.
+            </p>
+
+            <p v-if="maxBots === null" class="text-sm text-neutral-500" role="status">Загрузка…</p>
+            <template v-else-if="maxBots.length">
+                <div v-if="maxBots.length > 1">
+                    <label for="share-max-bot" class="label">Чат-бот</label>
+                    <select id="share-max-bot" v-model="maxBotId" class="input">
+                        <option v-for="bot in maxBots" :key="bot.id" :value="bot.id">{{ bot.name }} (@{{ bot.username }})</option>
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <input :value="maxLink" readonly :aria-label="`Ссылка на форму в боте ${maxBot?.name ?? ''}`" class="input" @focus="$event.target.select()" />
+                    <button type="button" class="btn btn-primary shrink-0" @click="copy('max', maxLink)">{{ copied === 'max' ? 'Скопировано' : 'Копировать' }}</button>
+                </div>
+                <p class="text-xs text-neutral-500">
+                    Ссылка открывает именно эту форму. Кнопка мини-приложения в самом боте открывает форму по умолчанию — её выбирают в разделе
+                    <RouterLink :to="{ name: 'max-bots' }" class="text-brand-700 underline">«Чат-боты MAX»</RouterLink>.
+                </p>
+            </template>
+            <RouterLink v-else :to="{ name: 'max-bots' }" class="btn self-start">Подключить чат-бот MAX</RouterLink>
         </section>
 
         <section class="card flex flex-col gap-3 p-5">

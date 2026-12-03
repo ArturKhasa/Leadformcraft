@@ -2,14 +2,22 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../api';
+import { initAnalytics, trackLead } from '../lib/analytics';
 import AppLogo from '../components/AppLogo.vue';
 import FormRenderer from '../components/form/FormRenderer.vue';
 import { blockMeta } from '../lib/constants';
+import { loadMaxBridge, maxInitData, maxStartFormId } from '../lib/max';
 import { visitMeta, visitorId } from '../lib/visitor';
 
 const route = useRoute();
-const base = `/public/forms/${route.params.id}`;
 const visitor = visitorId();
+
+// В мини-приложении MAX сервер узнаёт посетителя по подписанным данным запуска.
+const maxBot = route.name === 'max-app' ? route.params.bot : null;
+const initData = maxBot ? maxInitData() : null;
+const request = initData ? { params: { maxBot }, headers: { 'X-Max-Init-Data': initData } } : {};
+
+let base = `/public/forms/${route.params.id}`;
 const meta = visitMeta();
 
 const form = ref(null);
@@ -25,27 +33,50 @@ let draftTimer = null;
 
 onMounted(async () => {
     try {
-        const { data } = await api.get(base, { params: { visitorId: visitor } });
+        if (maxBot) {
+            loadMaxBridge();
+            base = `/public/forms/${await maxFormId()}`;
+        }
+
+        const { data } = await api.get(base, { ...request, params: { ...request.params, visitorId: visitor } });
         form.value = data.data;
         screen.value = data.alreadySubmitted ? 'already' : 'form';
         document.title = form.value.title || form.value.companyTitle || document.title;
-        prefill();
-        api.post(`${base}/views`, { visitorId: visitor }).catch(() => {});
+        prefill(data.prefill);
+        initAnalytics(form.value);
+        api.post(`${base}/views`, { visitorId: visitor }, request).catch(() => {});
     } catch {
         notFound.value = true;
     }
 });
 
+/** Форма из ссылки ?startapp=<id>, иначе — форма по умолчанию, выбранная владельцем для кнопки бота. */
+async function maxFormId() {
+    const fromLink = maxStartFormId();
+
+    if (fromLink) {
+        return fromLink;
+    }
+
+    const { data } = await api.get(`/public/max-bots/${encodeURIComponent(maxBot)}`);
+
+    return data.defaultFormId;
+}
+
 onBeforeUnmount(() => clearTimeout(draftTimer));
 
-/** Контактные поля можно заранее заполнить параметрами ссылки: ?firstName=…&phone=… */
-function prefill() {
+/**
+ * Контактные поля можно заранее заполнить параметрами ссылки: ?firstName=…&phone=…
+ * В MAX имя и фамилия приходят из профиля (profile), параметры ссылки важнее.
+ */
+function prefill(profile) {
     const params = new URLSearchParams(location.search);
 
     for (const block of form.value.blocks) {
         const param = blockMeta(block.type)?.param;
-        if (param && params.get(param)) {
-            values[block.id] = params.get(param).slice(0, 255);
+        const value = param && (params.get(param) || profile?.[param]);
+        if (value) {
+            values[block.id] = String(value).slice(0, 255);
         }
     }
 }
@@ -56,7 +87,7 @@ function payload() {
 
 function onChange() {
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => api.put(`${base}/draft`, payload()).catch(() => {}), 1500);
+    draftTimer = setTimeout(() => api.put(`${base}/draft`, payload(), request).catch(() => {}), 1500);
 }
 
 async function onSubmit() {
@@ -70,8 +101,9 @@ async function onSubmit() {
     message.value = '';
 
     try {
-        await api.post(`${base}/leads`, payload());
+        await api.post(`${base}/leads`, payload(), request);
         screen.value = 'success';
+        trackLead();
         window.scrollTo({ top: 0 });
     } catch (error) {
         const status = error.response?.status;

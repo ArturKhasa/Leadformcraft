@@ -40,6 +40,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<MaxBot, $this>
+     */
+    public function maxBots(): HasMany
+    {
+        return $this->hasMany(MaxBot::class);
+    }
+
+    /**
      * @return HasMany<Image, $this>
      */
     public function images(): HasMany

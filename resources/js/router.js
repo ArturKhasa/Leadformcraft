@@ -23,6 +23,19 @@ const router = createRouter({
             meta: { public: true },
         },
         {
+            // Мини-приложение MAX: адрес, который владелец вписывает в настройки своего бота
+            path: '/max/:bot',
+            name: 'max-app',
+            component: () => import('./pages/PublicForm.vue'),
+            meta: { public: true },
+        },
+        {
+            path: '/max-bots',
+            name: 'max-bots',
+            component: () => import('./pages/MaxBots.vue'),
+            meta: { requiresAuth: true },
+        },
+        {
             path: '/login',
             name: 'login',
             component: () => import('./pages/Login.vue'),

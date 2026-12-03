@@ -27,8 +27,22 @@ async function onLogout() {
         <header class="border-b border-neutral-200 bg-white">
             <div class="mx-auto flex items-center justify-between gap-4 px-6 py-3.5" :class="wide ? 'max-w-7xl' : 'max-w-5xl'">
                 <RouterLink :to="{ name: 'home' }" class="rounded-sm text-xl" aria-label="LeadFormCraft — к списку форм"><AppLogo /></RouterLink>
+                <nav class="mr-auto ml-4 flex gap-1 text-sm font-medium" aria-label="Разделы">
+                    <RouterLink
+                        v-for="item in [
+                            { to: { name: 'home' }, label: 'Формы' },
+                            { to: { name: 'max-bots' }, label: 'Чат-боты MAX' },
+                        ]"
+                        :key="item.label"
+                        :to="item.to"
+                        class="rounded-md px-3 py-1.5 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                        exact-active-class="bg-brand-50 text-brand-700 hover:bg-brand-50 hover:text-brand-700"
+                    >
+                        {{ item.label }}
+                    </RouterLink>
+                </nav>
                 <div class="flex items-center gap-4 text-sm">
-                    <span class="hidden text-neutral-600 sm:inline">{{ auth.user?.email }}</span>
+                    <span class="hidden text-neutral-600 md:inline">{{ auth.user?.email }}</span>
                     <button type="button" :disabled="leaving" class="btn" @click="onLogout">Выйти</button>
                 </div>
             </div>

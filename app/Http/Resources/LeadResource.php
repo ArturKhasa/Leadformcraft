@@ -31,6 +31,12 @@ class LeadResource extends JsonResource
                 'content' => $this->utm_content,
                 'term' => $this->utm_term,
             ],
+            'max' => $this->max_user_id === null ? null : [
+                'userId' => $this->max_user_id,
+                'chatId' => $this->max_chat_id,
+                'name' => $this->max_name,
+                'username' => $this->max_username,
+            ],
             'referrer' => $this->referrer,
             'pageUrl' => $this->page_url,
             'ip' => $this->ip,

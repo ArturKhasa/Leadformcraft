@@ -9,6 +9,7 @@ use App\Http\Requests\PublicLeadRequest;
 use App\Http\Resources\PublicFormResource;
 use App\Models\Form;
 use App\Models\Lead;
+use App\Support\Max\MaxLaunchResolver;
 use App\Support\WebhookDispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,22 +18,27 @@ use Illuminate\Support\Facades\DB;
 
 class PublicFormController extends Controller
 {
-    public function show(Request $request, Form $form): PublicFormResource
+    public function show(Request $request, Form $form, MaxLaunchResolver $max): PublicFormResource
     {
         abort_unless($form->isActive(), 404);
 
-        $visitor = $this->validateVisitor($request);
+        $launch = $max->resolve($request, $form)[1] ?? null;
+        $visitor = $launch?->visitorId() ?? $this->validateVisitor($request);
 
         return (new PublicFormResource($form->load('blocks')))->additional([
             'alreadySubmitted' => $form->submit_once && $visitor !== null && $this->hasSubmitted($form, $visitor),
+            // Имя из профиля MAX: подставляется в поля формы, пока посетитель ничего не ввёл
+            'prefill' => $launch === null ? null : ['firstName' => $launch->firstName, 'lastName' => $launch->lastName],
         ]);
     }
 
-    public function view(Request $request, Form $form): JsonResponse
+    public function view(Request $request, Form $form, MaxLaunchResolver $max): JsonResponse
     {
         abort_unless($form->isActive(), 404);
 
-        $form->views()->create(['visitor_id' => $this->validateVisitor($request), 'created_at' => now()]);
+        $launch = $max->resolve($request, $form)[1] ?? null;
+
+        $form->views()->create(['visitor_id' => $launch?->visitorId() ?? $this->validateVisitor($request), 'created_at' => now()]);
 
         return response()->json(status: 204);
     }
@@ -89,7 +95,8 @@ class PublicFormController extends Controller
     private function validateVisitor(Request $request): ?string
     {
         return $request->validate([
-            'visitorId' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
+            // Префикс max_ зарезервирован за проверенными пользователями MAX
+            'visitorId' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', 'not_regex:/^max_/i'],
         ])['visitorId'] ?? null;
     }
 

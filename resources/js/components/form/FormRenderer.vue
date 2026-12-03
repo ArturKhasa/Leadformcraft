@@ -3,6 +3,7 @@ import { computed, watch } from 'vue';
 import { blockMeta, imageUrl, themeGradient } from '../../lib/constants';
 import { RichTextView } from '../../lib/richText';
 import { successLinkLabel } from '../../lib/successLink';
+import { renderTemplate, renderTemplateDoc } from '../../lib/template';
 
 const props = defineProps({
     form: { type: Object, required: true },
@@ -20,6 +21,10 @@ const gradient = computed(() => themeGradient(props.form.theme));
 const coverImage = computed(() => imageUrl(props.form.coverImageId));
 const avatarImage = computed(() => imageUrl(props.form.avatarImageId));
 const today = new Date().toISOString().slice(0, 10);
+
+// Переменные вида {{ now | date: "D MMMM" }} считаются от момента открытия формы.
+const openedAt = new Date();
+const text = (value) => renderTemplate(value, openedAt);
 
 const visibleBlocks = computed(() =>
     (props.form.blocks ?? []).filter((block) => block.group !== 'contacts' || block.data.visibility !== 'hidden'),
@@ -80,15 +85,15 @@ function toggleOption(block, optionId) {
                     <span v-if="form.companyTitle" class="pb-1 text-sm font-medium text-neutral-500">{{ form.companyTitle }}</span>
                 </div>
                 <h1 v-if="form.title" class="text-xl font-semibold text-neutral-900" :class="!avatarImage && !form.companyTitle ? 'mt-5' : ''">
-                    {{ form.title }}
+                    {{ text(form.title) }}
                 </h1>
-                <p v-if="form.description" class="whitespace-pre-line text-[15px] text-neutral-600">{{ form.description }}</p>
+                <p v-if="form.description" class="whitespace-pre-line text-[15px] text-neutral-600">{{ text(form.description) }}</p>
             </header>
 
             <div v-if="screen === 'success'" class="flex flex-col items-center gap-3 py-8 text-center" role="status">
                 <span class="flex size-14 items-center justify-center rounded-full text-2xl text-white" :style="{ background: gradient }">✓</span>
-                <h2 class="text-lg font-semibold text-neutral-900">{{ form.successTitle }}</h2>
-                <p v-if="form.successMessage" class="whitespace-pre-line text-neutral-600">{{ form.successMessage }}</p>
+                <h2 class="text-lg font-semibold text-neutral-900">{{ text(form.successTitle) }}</h2>
+                <p v-if="form.successMessage" class="whitespace-pre-line text-neutral-600">{{ text(form.successMessage) }}</p>
                 <a
                     v-if="successLabel"
                     :href="form.successUrl"
@@ -108,7 +113,7 @@ function toggleOption(block, optionId) {
 
             <form v-else novalidate class="flex flex-col gap-5" @submit.prevent="emit('submit')">
                 <template v-for="block in visibleBlocks" :key="block.id">
-                    <RichTextView v-if="block.type === 'Text'" :doc="block.data.doc" />
+                    <RichTextView v-if="block.type === 'Text'" :doc="renderTemplateDoc(block.data.doc, openedAt)" />
 
                     <div v-else-if="block.type === 'Images'" class="flex flex-col gap-3">
                         <img v-for="id in block.data.images" :key="id" :src="imageUrl(id)" alt="" class="w-full rounded-xl" />

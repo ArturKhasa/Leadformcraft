@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'max' => [
+        'api_url' => env('MAX_API_URL', 'https://platform-api2.max.ru'),
+        // Корневой сертификат Минцифры (Russian Trusted Root CA), которым подписан сертификат API MAX
+        'ca_bundle' => resource_path('certs/russian_trusted_root_ca.pem'),
+        // Сколько секунд после открытия мини-приложения его данные запуска считаются действительными
+        'init_data_max_age' => (int) env('MAX_INIT_DATA_MAX_AGE', 86400),
+    ],
+
 ];

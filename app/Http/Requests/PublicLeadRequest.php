@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\Form;
 use App\Support\LeadAnswers;
+use App\Support\Max\MaxLaunchResolver;
 use App\Support\UserAgent;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -34,7 +35,7 @@ class PublicLeadRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'visitorId' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'visitorId' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', 'not_regex:/^max_/i'],
             'meta' => ['nullable', 'array'],
             'meta.pageUrl' => ['nullable', 'string', 'max:2048'],
             'meta.referrer' => ['nullable', 'string', 'max:2048'],
@@ -83,16 +84,23 @@ class PublicLeadRequest extends FormRequest
         $contacts = LeadAnswers::contacts($answers);
         $meta = $this->validated('meta') ?? [];
         $referrer = $meta['referrer'] ?? null;
+        [$maxBot, $maxLaunch] = app(MaxLaunchResolver::class)->resolve($this, $this->form()) ?? [null, null];
 
         return [
-            'visitor_id' => $this->validated('visitorId'),
+            // В MAX посетителя определяет его аккаунт, а не браузер
+            'visitor_id' => $maxLaunch?->visitorId() ?? $this->validated('visitorId'),
+            'max_bot_id' => $maxBot?->id,
+            'max_user_id' => $maxLaunch?->userId,
+            'max_chat_id' => $maxLaunch?->chatId,
+            'max_name' => $maxLaunch?->fullName(),
+            'max_username' => $maxLaunch?->username,
             'answers' => $answers,
             'name' => trim(implode(' ', array_filter([
                 $contacts['lastName'] ?? null, $contacts['firstName'] ?? null, $contacts['middleName'] ?? null,
             ]))) ?: null,
             'phone' => $contacts['phone'] ?? null,
             'email' => isset($contacts['email']) ? mb_strtolower($contacts['email']) : null,
-            'source' => ($meta['source'] ?? null) ?: (parse_url((string) $referrer, PHP_URL_HOST) ?: 'direct'),
+            'source' => ($meta['source'] ?? null) ?: ($maxLaunch ? 'max' : (parse_url((string) $referrer, PHP_URL_HOST) ?: 'direct')),
             'utm_source' => $meta['utm']['source'] ?? null,
             'utm_medium' => $meta['utm']['medium'] ?? null,
             'utm_campaign' => $meta['utm']['campaign'] ?? null,

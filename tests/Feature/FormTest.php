@@ -76,6 +76,33 @@ class FormTest extends TestCase
         $this->assertSame(FormStatus::Archive, $form->status);
     }
 
+    public function test_owner_can_set_and_clear_analytics_counters(): void
+    {
+        $form = Form::factory()->create();
+
+        $this->actingAs($form->user)->patchJson("/api/forms/{$form->id}", [
+            'yandexMetrikaId' => 112928277,
+            'vkPixelId' => '3456789',
+        ])->assertOk()->assertJsonPath('data.yandexMetrikaId', 112928277)->assertJsonPath('data.vkPixelId', 3456789);
+
+        $this->patchJson("/api/forms/{$form->id}", ['yandexMetrikaId' => null])
+            ->assertOk()
+            ->assertJsonPath('data.yandexMetrikaId', null)
+            ->assertJsonPath('data.vkPixelId', 3456789);
+    }
+
+    public function test_update_rejects_counter_ids_that_are_not_positive_integers(): void
+    {
+        $form = Form::factory()->create();
+
+        $this->actingAs($form->user)->patchJson("/api/forms/{$form->id}", [
+            'yandexMetrikaId' => '1);alert(1',
+            'vkPixelId' => -5,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['yandexMetrikaId', 'vkPixelId']);
+
+        $this->assertNull($form->refresh()->yandex_metrika_id);
+    }
+
     public function test_update_rejects_unknown_theme_unsafe_success_url_and_foreign_image(): void
     {
         $form = Form::factory()->create();
