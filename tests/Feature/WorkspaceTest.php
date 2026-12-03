@@ -36,12 +36,12 @@ class WorkspaceTest extends TestCase
         $this->postJson('/api/forms')->assertConflict();
         $this->getJson('/api/max-bots')->assertConflict();
 
-        $this->postJson('/api/workspace', ['name' => '  ООО Изикод '])
+        $this->postJson('/api/workspace', ['name' => '  ООО Ромашка '])
             ->assertCreated()
-            ->assertJsonPath('data.workspace.name', 'ООО Изикод')
+            ->assertJsonPath('data.workspace.name', 'ООО Ромашка')
             ->assertJsonPath('data.role', 'admin');
 
-        $this->getJson('/api/user')->assertOk()->assertJsonPath('user.workspace.name', 'ООО Изикод')->assertJsonPath('user.role', 'admin');
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('user.workspace.name', 'ООО Ромашка')->assertJsonPath('user.role', 'admin');
         $this->getJson('/api/forms')->assertOk();
         $this->postJson('/api/forms')->assertCreated();
 
