@@ -1,4 +1,4 @@
-import { reactive, readonly } from 'vue';
+import { computed, reactive, readonly } from 'vue';
 import api from './api';
 
 const state = reactive({
@@ -54,4 +54,13 @@ export async function logout() {
     state.loaded = true;
 }
 
+/** Название пространства после регистрации: пользователь становится его админом. */
+export async function createWorkspace(name) {
+    const { data } = await api.post('/workspace', { name });
+    state.user = data.data;
+}
+
 export const auth = readonly(state);
+
+/** Админ управляет командой и ботами и видит формы всех участников пространства. */
+export const isAdmin = computed(() => state.user?.role === 'admin');

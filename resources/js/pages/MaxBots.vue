@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/format';
 
 const bots = ref([]);
 const forms = ref([]);
+const canManage = ref(false);
 const loading = ref(true);
 const message = ref('');
 
@@ -19,6 +20,7 @@ onMounted(async () => {
         const { data } = await api.get('/max-bots');
         bots.value = data.data;
         forms.value = data.forms;
+        canManage.value = data.canManage;
     } catch (error) {
         message.value = errorMessage(error, 'Не удалось загрузить чат-боты.');
     } finally {
@@ -84,15 +86,15 @@ async function copy(key, text) {
     <AppLayout>
         <h1 class="text-3xl font-extrabold tracking-tight text-neutral-950">Чат-боты MAX</h1>
         <p class="mt-2 max-w-2xl text-neutral-600">
-            Подключите своего чат-бота, чтобы формы открывались внутри MAX под вашим названием: имя подставляется из профиля, в заявке видно, кто
-            её оставил, а по ID чата бот может написать человеку.
+            Боты общие для пространства: подключает админ, а ссылки на свои формы в них берут все участники. Формы открываются внутри MAX под
+            вашим названием: имя подставляется из профиля, в заявке видно, кто её оставил, а по ID чата бот может написать человеку.
         </p>
 
         <p v-if="message" role="alert" class="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ message }}</p>
 
-        <div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div class="mt-6 grid items-start gap-6" :class="canManage ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : 'max-w-3xl'">
             <div class="flex flex-col gap-6">
-                <form class="card flex flex-col gap-3 p-5" novalidate @submit.prevent="addBot">
+                <form v-if="canManage" class="card flex flex-col gap-3 p-5" novalidate @submit.prevent="addBot">
                     <h2 class="text-base font-semibold text-neutral-900">Подключить бота</h2>
                     <div>
                         <label for="max-bot-token" class="label">Токен доступа</label>
@@ -122,17 +124,19 @@ async function copy(key, text) {
 
                 <p v-if="loading" class="text-neutral-500" role="status">Загрузка…</p>
 
-                <p v-else-if="!bots.length" class="card p-8 text-center text-neutral-600">Пока нет подключённых ботов. Вставьте токен доступа выше.</p>
+                <p v-else-if="!bots.length" class="card p-8 text-center text-neutral-600">
+                    {{ canManage ? 'Пока нет подключённых ботов. Вставьте токен доступа выше.' : 'В пространстве пока нет ботов. Подключить бота может админ.' }}
+                </p>
 
                 <ul v-else class="flex flex-col gap-4">
                     <li v-for="bot in bots" :key="bot.id" class="card flex flex-col gap-4 p-5">
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <h2 class="font-semibold text-neutral-900">{{ bot.name }}</h2>
                             <a :href="`https://max.ru/${bot.username}`" target="_blank" rel="noopener" class="text-sm text-brand-700 underline">@{{ bot.username }}</a>
-                            <button type="button" class="btn btn-danger ml-auto" @click="remove(bot)">Отключить</button>
+                            <button v-if="canManage" type="button" class="btn btn-danger ml-auto" @click="remove(bot)">Отключить</button>
                         </div>
 
-                        <div>
+                        <div v-if="canManage">
                             <label :for="`bot-${bot.id}-url`" class="label">Ссылка мини-приложения</label>
                             <div class="flex gap-2">
                                 <input :id="`bot-${bot.id}-url`" :value="bot.miniAppUrl" readonly class="input" @focus="$event.target.select()" />
@@ -143,7 +147,7 @@ async function copy(key, text) {
                             <p class="mt-1 text-xs text-neutral-500">Вставьте её в настройках бота на платформе MAX, в поле «Мини-приложение».</p>
                         </div>
 
-                        <div>
+                        <div v-if="canManage">
                             <label :for="`bot-${bot.id}-form`" class="label">Форма по умолчанию</label>
                             <select
                                 :id="`bot-${bot.id}-form`"
@@ -158,11 +162,14 @@ async function copy(key, text) {
                                 Открывается по кнопке мини-приложения в чате с ботом. Ссылку на любую другую форму возьмите на её вкладке «Поделиться».
                             </p>
                         </div>
+                        <p v-if="!canManage" class="text-sm text-neutral-600">
+                            Чтобы открыть свою форму в этом боте, возьмите ссылку на вкладке «Поделиться» → «Мини-приложение MAX» у нужной формы.
+                        </p>
                     </li>
                 </ul>
             </div>
 
-            <aside class="card p-5 text-sm text-neutral-700" aria-labelledby="max-howto-title">
+            <aside v-if="canManage" class="card p-5 text-sm text-neutral-700" aria-labelledby="max-howto-title">
                 <h2 id="max-howto-title" class="text-base font-semibold text-neutral-900">Как подключить</h2>
                 <ol class="mt-3 flex list-decimal flex-col gap-3 pl-5">
                     <li>

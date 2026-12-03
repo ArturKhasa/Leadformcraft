@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import api from '../../api';
+import { isAdmin } from '../../auth';
 
 const props = defineProps({
     form: { type: Object, required: true },
@@ -77,7 +78,8 @@ async function copy(key, text) {
                     <RouterLink :to="{ name: 'max-bots' }" class="text-brand-700 underline">«Чат-боты MAX»</RouterLink>.
                 </p>
             </template>
-            <RouterLink v-else :to="{ name: 'max-bots' }" class="btn self-start">Подключить чат-бот MAX</RouterLink>
+            <RouterLink v-else-if="isAdmin" :to="{ name: 'max-bots' }" class="btn self-start">Подключить чат-бот MAX</RouterLink>
+            <p v-else class="text-sm text-neutral-500">В пространстве пока нет ботов MAX. Подключить бота может админ.</p>
         </section>
 
         <section class="card flex flex-col gap-3 p-5">

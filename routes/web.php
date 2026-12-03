@@ -10,6 +10,10 @@ use App\Http\Controllers\LeadController;
 use App\Http\Controllers\MaxBotController;
 use App\Http\Controllers\PublicForms\PublicFormController;
 use App\Http\Controllers\PublicForms\PublicMaxBotController;
+use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\WorkspaceUserController;
+use App\Http\Middleware\AuthorizeWorkspaceAdmin;
+use App\Models\MaxBot;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->group(function () {
@@ -22,46 +26,63 @@ Route::prefix('api')->group(function () {
         Route::get('/user', [AuthController::class, 'user']);
         Route::post('/logout', [AuthController::class, 'logout']);
 
-        Route::post('/images', [ImageController::class, 'store'])->middleware('throttle:60,1')->name('images.store');
+        // Первый шаг после регистрации: назвать пространство.
+        Route::post('/workspace', [WorkspaceController::class, 'store'])->name('workspace.store');
 
-        Route::get('/max-bots', [MaxBotController::class, 'index'])->name('max-bots.index');
-        Route::post('/max-bots', [MaxBotController::class, 'store'])->middleware('throttle:20,1')->name('max-bots.store');
-        Route::patch('/max-bots/{maxBot}', [MaxBotController::class, 'update'])->middleware('can:update,maxBot')->name('max-bots.update');
-        Route::delete('/max-bots/{maxBot}', [MaxBotController::class, 'destroy'])->middleware('can:delete,maxBot')->name('max-bots.destroy');
+        Route::middleware('workspace')->group(function () {
+            Route::patch('/workspace', [WorkspaceController::class, 'update'])->middleware(AuthorizeWorkspaceAdmin::class)->name('workspace.update');
 
-        Route::get('/forms', [FormController::class, 'index'])->name('forms.index');
-        Route::post('/forms', [FormController::class, 'store'])->name('forms.store');
-
-        Route::prefix('forms/{form}')->scopeBindings()->group(function () {
-            Route::middleware('can:view,form')->group(function () {
-                Route::get('/', [FormController::class, 'show'])->name('forms.show');
-                Route::get('/webhook', [FormWebhookController::class, 'show'])->name('forms.webhook.show');
-                Route::get('/webhook/deliveries', [FormWebhookController::class, 'deliveries'])->name('forms.webhook.deliveries');
-                Route::get('/leads', [LeadController::class, 'index'])->name('forms.leads.index');
-                Route::get('/leads/filters', [LeadController::class, 'filters'])->name('forms.leads.filters');
-                Route::get('/analytics', FormAnalyticsController::class)->name('forms.analytics');
-            });
-
-            Route::middleware('can:update,form')->group(function () {
-                Route::patch('/', [FormController::class, 'update'])->name('forms.update');
-
-                Route::post('/blocks', [FormBlockController::class, 'store'])->name('forms.blocks.store');
-                Route::post('/blocks/reorder', [FormBlockController::class, 'reorder'])->name('forms.blocks.reorder');
-                Route::patch('/blocks/{block}', [FormBlockController::class, 'update'])->name('forms.blocks.update');
-                Route::delete('/blocks/{block}', [FormBlockController::class, 'destroy'])->name('forms.blocks.destroy');
-
-                Route::put('/webhook', [FormWebhookController::class, 'update'])->name('forms.webhook.update');
-                Route::post('/webhook/test', [FormWebhookController::class, 'test'])
-                    ->middleware('throttle:10,1')
-                    ->name('forms.webhook.test');
-                Route::post('/webhook/deliveries/{delivery}/retry', [FormWebhookController::class, 'retry'])
+            // Команда: участников создаёт и настраивает только админ.
+            Route::middleware(AuthorizeWorkspaceAdmin::class)->prefix('workspace/users')->group(function () {
+                Route::get('/', [WorkspaceUserController::class, 'index'])->name('workspace.users.index');
+                Route::post('/', [WorkspaceUserController::class, 'store'])->middleware('throttle:30,1')->name('workspace.users.store');
+                Route::patch('/{user}', [WorkspaceUserController::class, 'update'])->name('workspace.users.update');
+                Route::post('/{user}/password', [WorkspaceUserController::class, 'resetPassword'])
                     ->middleware('throttle:30,1')
-                    ->name('forms.webhook.retry');
-
-                Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])->name('forms.leads.destroy');
+                    ->name('workspace.users.password');
             });
 
-            Route::delete('/', [FormController::class, 'destroy'])->middleware('can:delete,form')->name('forms.destroy');
+            Route::post('/images', [ImageController::class, 'store'])->middleware('throttle:60,1')->name('images.store');
+
+            Route::get('/max-bots', [MaxBotController::class, 'index'])->name('max-bots.index');
+            Route::post('/max-bots', [MaxBotController::class, 'store'])->middleware(['can:create,'.MaxBot::class, 'throttle:20,1'])->name('max-bots.store');
+            Route::patch('/max-bots/{maxBot}', [MaxBotController::class, 'update'])->middleware('can:update,maxBot')->name('max-bots.update');
+            Route::delete('/max-bots/{maxBot}', [MaxBotController::class, 'destroy'])->middleware('can:delete,maxBot')->name('max-bots.destroy');
+
+            Route::get('/forms', [FormController::class, 'index'])->name('forms.index');
+            Route::post('/forms', [FormController::class, 'store'])->name('forms.store');
+
+            Route::prefix('forms/{form}')->scopeBindings()->group(function () {
+                Route::middleware('can:view,form')->group(function () {
+                    Route::get('/', [FormController::class, 'show'])->name('forms.show');
+                    Route::get('/webhook', [FormWebhookController::class, 'show'])->name('forms.webhook.show');
+                    Route::get('/webhook/deliveries', [FormWebhookController::class, 'deliveries'])->name('forms.webhook.deliveries');
+                    Route::get('/leads', [LeadController::class, 'index'])->name('forms.leads.index');
+                    Route::get('/leads/filters', [LeadController::class, 'filters'])->name('forms.leads.filters');
+                    Route::get('/analytics', FormAnalyticsController::class)->name('forms.analytics');
+                });
+
+                Route::middleware('can:update,form')->group(function () {
+                    Route::patch('/', [FormController::class, 'update'])->name('forms.update');
+
+                    Route::post('/blocks', [FormBlockController::class, 'store'])->name('forms.blocks.store');
+                    Route::post('/blocks/reorder', [FormBlockController::class, 'reorder'])->name('forms.blocks.reorder');
+                    Route::patch('/blocks/{block}', [FormBlockController::class, 'update'])->name('forms.blocks.update');
+                    Route::delete('/blocks/{block}', [FormBlockController::class, 'destroy'])->name('forms.blocks.destroy');
+
+                    Route::put('/webhook', [FormWebhookController::class, 'update'])->name('forms.webhook.update');
+                    Route::post('/webhook/test', [FormWebhookController::class, 'test'])
+                        ->middleware('throttle:10,1')
+                        ->name('forms.webhook.test');
+                    Route::post('/webhook/deliveries/{delivery}/retry', [FormWebhookController::class, 'retry'])
+                        ->middleware('throttle:30,1')
+                        ->name('forms.webhook.retry');
+
+                    Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])->name('forms.leads.destroy');
+                });
+
+                Route::delete('/', [FormController::class, 'destroy'])->middleware('can:delete,form')->name('forms.destroy');
+            });
         });
     });
 

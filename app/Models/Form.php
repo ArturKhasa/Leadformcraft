@@ -45,6 +45,8 @@ class Form extends Model
     {
         static::creating(function (Form $form): void {
             $form->webhook_secret ??= Str::random(40);
+            // Форма остаётся в пространстве, где её создали.
+            $form->workspace_id ??= $form->user?->workspace_id;
         });
     }
 

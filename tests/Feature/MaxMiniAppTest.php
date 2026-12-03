@@ -132,7 +132,8 @@ class MaxMiniAppTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonMissingPath('data.0.token')
-            ->assertExactJson(['data' => $this->getJson('/api/max-bots')->json('data'), 'forms' => [['id' => $form->id, 'name' => 'Запись']]]);
+            ->assertJsonPath('canManage', true)
+            ->assertJsonPath('forms', [['id' => $form->id, 'name' => 'Запись']]);
     }
 
     public function test_connecting_own_bot_again_updates_token_instead_of_duplicating(): void
@@ -350,6 +351,54 @@ class MaxMiniAppTest extends TestCase
 
         $this->assertDatabaseCount('leads', 0);
         $this->assertDatabaseCount('form_views', 2);
+    }
+
+    public function test_member_uses_workspace_bot_connected_by_admin_but_cannot_manage_it(): void
+    {
+        [$adminForm, $bot] = $this->formWithBot();
+        $member = User::factory()->member($adminForm->user->workspace)->create();
+        Http::fake(['platform-api2.max.ru/me' => Http::response(['user_id' => 99, 'first_name' => 'Бот', 'username' => 'member_bot', 'is_bot' => true])]);
+
+        $this->actingAs($member);
+        $this->getJson('/api/max-bots')
+            ->assertOk()
+            ->assertJsonPath('canManage', false)
+            ->assertJsonPath('data.0.username', 'romashka_bot')
+            ->assertJsonPath('forms', []);
+
+        $this->postJson('/api/max-bots', ['token' => 'member-token'])->assertForbidden();
+        $this->patchJson("/api/max-bots/{$bot->id}", ['defaultFormId' => null])->assertForbidden();
+        $this->deleteJson("/api/max-bots/{$bot->id}")->assertForbidden();
+        Http::assertNothingSent();
+    }
+
+    public function test_form_of_a_member_opens_in_the_bot_connected_by_admin(): void
+    {
+        [$adminForm] = $this->formWithBot();
+        $member = User::factory()->member($adminForm->user->workspace)->create();
+        $form = Form::factory()->for($member)->create();
+        $name = FormBlock::factory()->for($form)->ofType(BlockType::InputFirstName)->create(['position' => 1]);
+        $phone = FormBlock::factory()->for($form)->ofType(BlockType::InputPhone)->create(['position' => 2]);
+        $headers = $this->maxHeaders($this->initData());
+
+        $this->getJson("/api/public/forms/{$form->id}?maxBot=romashka_bot", $headers)->assertOk()->assertJsonPath('prefill.firstName', 'Артур');
+
+        $this->postJson("/api/public/forms/{$form->id}/leads?maxBot=romashka_bot", [
+            'visitorId' => 'browser-1', 'values' => [$name->id => 'Артур', $phone->id => '+79991234567'], 'privacy' => true,
+        ], $headers)->assertCreated();
+
+        $this->assertSame(7827816, Lead::sole()->max_user_id);
+    }
+
+    public function test_admin_can_make_a_form_of_a_member_the_default_one(): void
+    {
+        [$adminForm, $bot] = $this->formWithBot();
+        $memberForm = Form::factory()->for(User::factory()->member($adminForm->user->workspace)->create())->create();
+
+        $this->actingAs($adminForm->user)
+            ->patchJson("/api/max-bots/{$bot->id}", ['defaultFormId' => $memberForm->id])
+            ->assertOk()
+            ->assertJsonPath('data.defaultFormId', $memberForm->id);
     }
 
     public function test_browser_cannot_claim_visitor_id_reserved_for_max_accounts(): void

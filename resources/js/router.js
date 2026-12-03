@@ -30,6 +30,19 @@ const router = createRouter({
             meta: { public: true },
         },
         {
+            // Первый шаг после регистрации: назвать пространство
+            path: '/workspace/new',
+            name: 'workspace-setup',
+            component: () => import('./pages/WorkspaceSetup.vue'),
+            meta: { requiresAuth: true, setup: true },
+        },
+        {
+            path: '/team',
+            name: 'team',
+            component: () => import('./pages/Team.vue'),
+            meta: { requiresAuth: true, adminOnly: true },
+        },
+        {
             path: '/max-bots',
             name: 'max-bots',
             component: () => import('./pages/MaxBots.vue'),
@@ -65,6 +78,19 @@ router.beforeEach(async (to) => {
 
     if (to.meta.guestOnly && user) {
         return { name: 'home' };
+    }
+
+    if (user && to.meta.requiresAuth) {
+        // Без пространства доступен только экран его создания — и наоборот.
+        if (!user.workspace && !to.meta.setup) {
+            return { name: 'workspace-setup' };
+        }
+        if (user.workspace && to.meta.setup) {
+            return { name: 'home' };
+        }
+        if (to.meta.adminOnly && user.role !== 'admin') {
+            return { name: 'home' };
+        }
     }
 });
 

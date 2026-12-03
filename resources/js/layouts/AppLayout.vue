@@ -1,7 +1,7 @@
 <script setup>
-import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { auth, logout } from '../auth';
+import { computed, ref } from 'vue';
+import { auth, isAdmin, logout } from '../auth';
 import AppLogo from '../components/AppLogo.vue';
 
 defineProps({
@@ -10,6 +10,12 @@ defineProps({
 
 const router = useRouter();
 const leaving = ref(false);
+
+const sections = computed(() => [
+    { to: { name: 'home' }, label: 'Формы' },
+    { to: { name: 'max-bots' }, label: 'Чат-боты MAX' },
+    ...(isAdmin.value ? [{ to: { name: 'team' }, label: 'Команда' }] : []),
+]);
 
 async function onLogout() {
     leaving.value = true;
@@ -29,10 +35,7 @@ async function onLogout() {
                 <RouterLink :to="{ name: 'home' }" class="rounded-sm text-xl" aria-label="LeadFormCraft — к списку форм"><AppLogo /></RouterLink>
                 <nav class="mr-auto ml-4 flex gap-1 text-sm font-medium" aria-label="Разделы">
                     <RouterLink
-                        v-for="item in [
-                            { to: { name: 'home' }, label: 'Формы' },
-                            { to: { name: 'max-bots' }, label: 'Чат-боты MAX' },
-                        ]"
+                        v-for="item in sections"
                         :key="item.label"
                         :to="item.to"
                         class="rounded-md px-3 py-1.5 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
@@ -42,7 +45,10 @@ async function onLogout() {
                     </RouterLink>
                 </nav>
                 <div class="flex items-center gap-4 text-sm">
-                    <span class="hidden text-neutral-600 md:inline">{{ auth.user?.email }}</span>
+                    <span class="hidden text-right leading-tight md:block">
+                        <span class="block font-medium text-neutral-900">{{ auth.user?.workspace?.name }}</span>
+                        <span class="block text-xs text-neutral-500">{{ auth.user?.email }}</span>
+                    </span>
                     <button type="button" :disabled="leaving" class="btn" @click="onLogout">Выйти</button>
                 </div>
             </div>

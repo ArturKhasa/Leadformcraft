@@ -37,6 +37,9 @@ class FormResource extends JsonResource
             'yandexMetrikaId' => $this->yandex_metrika_id,
             'vkPixelId' => $this->vk_pixel_id,
             'publicUrl' => route('forms.public', ['form' => $this->id]),
+            // Автор формы: админ видит формы всех участников пространства
+            'owner' => $this->whenLoaded('user', fn (): array => ['id' => $this->user->id, 'name' => $this->user->name, 'email' => $this->user->email]),
+            'isOwn' => $this->user_id === $request->user()?->id,
             'blocks' => FormBlockResource::collection($this->whenLoaded('blocks')),
             'viewsCount' => $this->whenCounted('views'),
             'leadsCount' => $this->whenCounted('completedLeads'),

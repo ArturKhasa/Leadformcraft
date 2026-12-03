@@ -2,13 +2,14 @@
 import { onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api';
+import { isAdmin } from '../auth';
 import AppLayout from '../layouts/AppLayout.vue';
 import { imageUrl, themeGradient } from '../lib/constants';
 import { errorMessage, formatDate } from '../lib/format';
 
 const router = useRouter();
 
-const filters = reactive({ status: 'active', search: '', sort: 'created', page: 1 });
+const filters = reactive({ status: 'active', search: '', sort: 'created', owner: 'all', page: 1 });
 const forms = ref([]);
 const totals = ref({ active: 0, archive: 0 });
 const lastPage = ref(1);
@@ -37,7 +38,7 @@ async function load() {
 onMounted(load);
 
 watch(
-    () => [filters.status, filters.sort],
+    () => [filters.status, filters.sort, filters.owner],
     () => {
         filters.page = 1;
         load();
@@ -119,6 +120,10 @@ async function remove(form) {
                 </button>
             </div>
             <input v-model="filters.search" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию" class="input max-w-xs" @input="onSearch" />
+            <select v-if="isAdmin" v-model="filters.owner" aria-label="Чьи формы" class="input w-auto">
+                <option value="all">Все формы пространства</option>
+                <option value="mine">Только мои</option>
+            </select>
             <select v-model="filters.sort" aria-label="Сортировка" class="input w-auto">
                 <option value="created">Сначала новые</option>
                 <option value="updated">Недавно изменённые</option>
@@ -147,6 +152,7 @@ async function remove(form) {
                     <div class="p-4">
                         <h2 class="truncate font-semibold text-neutral-900">{{ form.name }}</h2>
                         <p class="mt-1 text-sm text-neutral-500">Создана {{ formatDate(form.createdAt) }}</p>
+                        <p v-if="!form.isOwn && form.owner" class="mt-1 truncate text-sm text-neutral-500">Автор: {{ form.owner.email }}</p>
                         <dl class="mt-3 flex gap-6 text-sm">
                             <div>
                                 <dt class="text-neutral-500">Просмотры</dt>

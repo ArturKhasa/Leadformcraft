@@ -7,6 +7,7 @@ use App\Enums\FormStatus;
 use App\Http\Requests\UpdateFormRequest;
 use App\Http\Resources\FormResource;
 use App\Models\Form;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -23,13 +24,16 @@ class FormController extends Controller
             'status' => ['nullable', Rule::enum(FormStatus::class)],
             'search' => ['nullable', 'string', 'max:255'],
             'sort' => ['nullable', Rule::in(['created', 'updated', 'name'])],
+            // Админ по умолчанию видит формы всего пространства; mine — только свои
+            'owner' => ['nullable', Rule::in(['all', 'mine'])],
         ]);
 
-        $forms = $request->user()->forms()
+        $forms = $this->visibleForms($request, $filters['owner'] ?? 'all')
             ->where('status', $filters['status'] ?? FormStatus::Active->value)
             ->when($filters['search'] ?? null, function ($query, string $search): void {
                 $query->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower(addcslashes($search, '%_\\')).'%']);
             })
+            ->with('user')
             ->withCount(['views', 'completedLeads']);
 
         match ($filters['sort'] ?? 'created') {
@@ -38,7 +42,7 @@ class FormController extends Controller
             default => $forms->orderByDesc('created_at')->orderBy('id'),
         };
 
-        $totals = $request->user()->forms()->toBase()
+        $totals = $this->visibleForms($request, $filters['owner'] ?? 'all')->toBase()
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -85,8 +89,22 @@ class FormController extends Controller
         return response()->json(status: 204);
     }
 
+    /**
+     * Формы, которые пользователь видит в списке: админ — все формы пространства, участник — только свои.
+     *
+     * @return Builder<Form>
+     */
+    private function visibleForms(Request $request, string $owner): Builder
+    {
+        $user = $request->user();
+
+        return $user->isAdmin() && $owner !== 'mine'
+            ? Form::query()->where('workspace_id', $user->workspace_id)
+            : Form::query()->where('user_id', $user->id);
+    }
+
     private function resource(Form $form): FormResource
     {
-        return new FormResource($form->load('blocks')->loadCount(['views', 'completedLeads']));
+        return new FormResource($form->load(['blocks', 'user'])->loadCount(['views', 'completedLeads']));
     }
 }

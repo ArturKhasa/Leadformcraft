@@ -17,21 +17,29 @@ use Illuminate\Validation\ValidationException;
 
 class MaxBotController extends Controller
 {
+    /**
+     * Боты пространства. Пользоваться ими могут все участники, настраивать — админы.
+     */
     public function index(Request $request): AnonymousResourceCollection
     {
-        return MaxBotResource::collection($request->user()->maxBots()->orderBy('name')->orderBy('id')->get())->additional([
-            // Все активные формы владельца — для выбора формы по умолчанию
-            'forms' => $request->user()->forms()
-                ->where('status', FormStatus::Active->value)
-                ->orderBy('name')
-                ->orderBy('id')
-                ->get(['id', 'name'])
-                ->map(fn (Form $form): array => ['id' => $form->id, 'name' => $form->name]),
+        $user = $request->user();
+
+        return MaxBotResource::collection($user->workspace->maxBots()->orderBy('name')->orderBy('id')->get())->additional([
+            'canManage' => $user->isAdmin(),
+            // Активные формы пространства — для выбора формы по умолчанию (её задаёт админ)
+            'forms' => $user->isAdmin()
+                ? $user->workspace->forms()
+                    ->where('status', FormStatus::Active->value)
+                    ->orderBy('name')
+                    ->orderBy('id')
+                    ->get(['id', 'name'])
+                    ->map(fn (Form $form): array => ['id' => $form->id, 'name' => $form->name])
+                : [],
         ]);
     }
 
     /**
-     * Подключает бота по токену доступа; повторное подключение своего бота обновляет токен.
+     * Подключает бота к пространству по токену доступа; повторное подключение обновляет токен.
      */
     public function store(Request $request, MaxBotApi $api): MaxBotResource
     {
@@ -49,8 +57,8 @@ class MaxBotController extends Controller
 
         $bot = MaxBot::query()->where('max_user_id', $info['id'])->orWhere('username', $info['username'])->first();
 
-        if ($bot !== null && $bot->user_id !== $request->user()->id) {
-            throw ValidationException::withMessages(['token' => 'Этот бот уже подключён к другому аккаунту.']);
+        if ($bot !== null && $bot->workspace_id !== $request->user()->workspace_id) {
+            throw ValidationException::withMessages(['token' => 'Этот бот уже подключён к другому пространству.']);
         }
 
         $bot ??= $request->user()->maxBots()->make();
@@ -62,7 +70,7 @@ class MaxBotController extends Controller
     public function update(Request $request, MaxBot $maxBot): MaxBotResource
     {
         $data = $request->validate([
-            'defaultFormId' => ['present', 'nullable', 'uuid', Rule::exists('forms', 'id')->where('user_id', $request->user()->id)],
+            'defaultFormId' => ['present', 'nullable', 'uuid', Rule::exists('forms', 'id')->where('workspace_id', $maxBot->workspace_id)],
         ]);
 
         $maxBot->update(['default_form_id' => $data['defaultFormId']]);

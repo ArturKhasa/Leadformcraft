@@ -31,6 +31,14 @@ class MaxBot extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::creating(function (MaxBot $bot): void {
+            // Бот общий для пространства того, кто его подключил.
+            $bot->workspace_id ??= $bot->user?->workspace_id;
+        });
+    }
+
     /**
      * @return BelongsTo<User, $this>
      */
