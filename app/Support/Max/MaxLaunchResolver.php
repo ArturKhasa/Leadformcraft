@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
  * Определяет, открыта ли публичная форма из мини-приложения MAX, и кем.
  *
  * Клиент присылает имя бота (maxBot) и подписанные данные запуска в заголовке X-Max-Init-Data.
- * Данные принимаются, только если бот подключён к пространству формы и подпись сходится с его токеном;
+ * Данные принимаются, только если бот доступен пространству формы (свой или общий) и подпись сходится с его токеном;
  * иначе форма работает как обычная веб-страница.
  */
 final class MaxLaunchResolver
@@ -29,10 +29,8 @@ final class MaxLaunchResolver
             return null;
         }
 
-        // Бот должен быть из того же пространства, что и форма: участники пользуются ботами, которые подключил админ.
-        $bot = $form->workspace_id === null
-            ? null
-            : MaxBot::query()->where('username', $username)->where('workspace_id', $form->workspace_id)->first();
+        // Подходит бот пространства формы (его подключил админ) или общий бот сервиса.
+        $bot = MaxBot::query()->where('username', $username)->availableTo($form->workspace_id)->first();
 
         if ($bot === null) {
             return null;

@@ -20,9 +20,12 @@ class MaxBotResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'username' => $this->username,
-            'defaultFormId' => $this->default_form_id,
+            // Общий бот сервиса доступен всем пространствам, настраивает его только пространство-владелец
+            'shared' => $this->is_shared,
+            'canManage' => $canManage = $request->user()?->can('update', $this->resource) ?? false,
+            'defaultFormId' => $this->when($canManage, $this->default_form_id),
             // Адрес для поля «Мини-приложение» в настройках бота на платформе MAX
-            'miniAppUrl' => url("/max/{$this->username}"),
+            'miniAppUrl' => $this->when($canManage, url("/max/{$this->username}")),
             'createdAt' => $this->created_at,
         ];
     }

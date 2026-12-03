@@ -86,8 +86,9 @@ async function copy(key, text) {
     <AppLayout>
         <h1 class="text-3xl font-extrabold tracking-tight text-neutral-950">Чат-боты MAX</h1>
         <p class="mt-2 max-w-2xl text-neutral-600">
-            Боты общие для пространства: подключает админ, а ссылки на свои формы в них берут все участники. Формы открываются внутри MAX под
-            вашим названием: имя подставляется из профиля, в заявке видно, кто её оставил, а по ID чата бот может написать человеку.
+            Формы открываются внутри MAX: имя подставляется из профиля, в заявке видно, кто её оставил. Можно сразу пользоваться общим ботом
+            сервиса или подключить своего — тогда форма откроется под вашим названием, а ваш бот сможет написать человеку. Своих ботов
+            подключает админ, ссылки на формы в них берут все участники.
         </p>
 
         <p v-if="message" role="alert" class="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ message }}</p>
@@ -95,7 +96,7 @@ async function copy(key, text) {
         <div class="mt-6 grid items-start gap-6" :class="canManage ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : 'max-w-3xl'">
             <div class="flex flex-col gap-6">
                 <form v-if="canManage" class="card flex flex-col gap-3 p-5" novalidate @submit.prevent="addBot">
-                    <h2 class="text-base font-semibold text-neutral-900">Подключить бота</h2>
+                    <h2 class="text-base font-semibold text-neutral-900">Подключить своего бота</h2>
                     <div>
                         <label for="max-bot-token" class="label">Токен доступа</label>
                         <div class="flex gap-2">
@@ -133,10 +134,11 @@ async function copy(key, text) {
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <h2 class="font-semibold text-neutral-900">{{ bot.name }}</h2>
                             <a :href="`https://max.ru/${bot.username}`" target="_blank" rel="noopener" class="text-sm text-brand-700 underline">@{{ bot.username }}</a>
-                            <button v-if="canManage" type="button" class="btn btn-danger ml-auto" @click="remove(bot)">Отключить</button>
+                            <span v-if="bot.shared" class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800">Общий бот сервиса</span>
+                            <button v-if="bot.canManage" type="button" class="btn btn-danger ml-auto" @click="remove(bot)">Отключить</button>
                         </div>
 
-                        <div v-if="canManage">
+                        <div v-if="bot.canManage">
                             <label :for="`bot-${bot.id}-url`" class="label">Ссылка мини-приложения</label>
                             <div class="flex gap-2">
                                 <input :id="`bot-${bot.id}-url`" :value="bot.miniAppUrl" readonly class="input" @focus="$event.target.select()" />
@@ -147,7 +149,7 @@ async function copy(key, text) {
                             <p class="mt-1 text-xs text-neutral-500">Вставьте её в настройках бота на платформе MAX, в поле «Мини-приложение».</p>
                         </div>
 
-                        <div v-if="canManage">
+                        <div v-if="bot.canManage">
                             <label :for="`bot-${bot.id}-form`" class="label">Форма по умолчанию</label>
                             <select
                                 :id="`bot-${bot.id}-form`"
@@ -162,7 +164,11 @@ async function copy(key, text) {
                                 Открывается по кнопке мини-приложения в чате с ботом. Ссылку на любую другую форму возьмите на её вкладке «Поделиться».
                             </p>
                         </div>
-                        <p v-if="!canManage" class="text-sm text-neutral-600">
+                        <p v-if="bot.shared && !bot.canManage" class="text-sm text-neutral-600">
+                            Готов к работе, подключать ничего не нужно. Форма откроется в MAX под названием «{{ bot.name }}», имя подставится из профиля,
+                            в заявке сохранится профиль MAX. Писать людям от имени этого бота нельзя — для этого подключите своего.
+                        </p>
+                        <p v-if="!bot.canManage" class="text-sm text-neutral-600">
                             Чтобы открыть свою форму в этом боте, возьмите ссылку на вкладке «Поделиться» → «Мини-приложение MAX» у нужной формы.
                         </p>
                     </li>

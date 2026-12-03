@@ -18,13 +18,22 @@ use Illuminate\Validation\ValidationException;
 class MaxBotController extends Controller
 {
     /**
-     * Боты пространства. Пользоваться ими могут все участники, настраивать — админы.
+     * Боты, доступные пространству: свои и общий бот сервиса. Пользоваться могут все участники,
+     * настраивать — админы пространства, которое подключило бота.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
         $user = $request->user();
 
-        return MaxBotResource::collection($user->workspace->maxBots()->orderBy('name')->orderBy('id')->get())->additional([
+        $bots = MaxBot::query()
+            ->availableTo($user->workspace_id)
+            // Сначала боты своего пространства, затем общий
+            ->orderByRaw('CASE WHEN workspace_id = ? THEN 0 ELSE 1 END', [$user->workspace_id])
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get();
+
+        return MaxBotResource::collection($bots)->additional([
             'canManage' => $user->isAdmin(),
             // Активные формы пространства — для выбора формы по умолчанию (её задаёт админ)
             'forms' => $user->isAdmin()

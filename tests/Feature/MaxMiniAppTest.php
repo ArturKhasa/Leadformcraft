@@ -401,6 +401,70 @@ class MaxMiniAppTest extends TestCase
             ->assertJsonPath('data.defaultFormId', $memberForm->id);
     }
 
+    public function test_shared_service_bot_opens_forms_of_any_workspace(): void
+    {
+        [, $bot] = $this->formWithBot();
+        $this->artisan('max:share-bot', ['username' => '@romashka_bot'])->assertSuccessful();
+        $this->assertTrue($bot->refresh()->is_shared);
+
+        // Форма совсем другого пространства, своих ботов у него нет.
+        $form = Form::factory()->create();
+        $name = FormBlock::factory()->for($form)->ofType(BlockType::InputFirstName)->create(['position' => 1]);
+        $phone = FormBlock::factory()->for($form)->ofType(BlockType::InputPhone)->create(['position' => 2]);
+        $headers = $this->maxHeaders($this->initData());
+
+        $this->getJson("/api/public/forms/{$form->id}?maxBot=romashka_bot", $headers)->assertOk()->assertJsonPath('prefill.firstName', 'Артур');
+        $this->postJson("/api/public/forms/{$form->id}/leads?maxBot=romashka_bot", [
+            'visitorId' => 'browser-1', 'values' => [$name->id => 'Артур', $phone->id => '+79991234567'], 'privacy' => true,
+        ], $headers)->assertCreated();
+
+        $lead = Lead::sole();
+        $this->assertSame([7827816, $bot->id, $form->id], [$lead->max_user_id, $lead->max_bot_id, $lead->form_id]);
+
+        // После отзыва бот снова работает только для своего пространства.
+        $this->artisan('max:share-bot', ['username' => 'romashka_bot', '--revoke' => true])->assertSuccessful();
+        $this->getJson("/api/public/forms/{$form->id}?maxBot=romashka_bot", $headers)->assertOk()->assertJsonPath('prefill', null);
+        $this->artisan('max:share-bot', ['username' => 'no_such_bot'])->assertFailed();
+    }
+
+    public function test_other_workspaces_see_shared_bot_but_cannot_manage_it_or_see_its_settings(): void
+    {
+        [$ownerForm, $bot] = $this->formWithBot();
+        $bot->forceFill(['is_shared' => true, 'default_form_id' => $ownerForm->id])->save();
+        $stranger = User::factory()->create();
+        $ownBot = MaxBot::factory()->for($stranger)->create(['name' => 'Свой бот']);
+
+        $response = $this->actingAs($stranger)->getJson('/api/max-bots')->assertOk()->assertJsonCount(2, 'data');
+
+        // Свой бот первым, общий — после него и без настроек владельца.
+        $response->assertJsonPath('data.0.id', $ownBot->id)
+            ->assertJsonPath('data.0.canManage', true)
+            ->assertJsonPath('data.0.shared', false)
+            ->assertJsonPath('data.1.id', $bot->id)
+            ->assertJsonPath('data.1.shared', true)
+            ->assertJsonPath('data.1.canManage', false)
+            ->assertJsonMissingPath('data.1.defaultFormId')
+            ->assertJsonMissingPath('data.1.miniAppUrl');
+        $this->assertStringNotContainsString($ownerForm->id, $response->getContent());
+
+        $this->patchJson("/api/max-bots/{$bot->id}", ['defaultFormId' => null])->assertForbidden();
+        $this->deleteJson("/api/max-bots/{$bot->id}")->assertForbidden();
+
+        // Владелец по-прежнему управляет своим ботом.
+        $this->actingAs($ownerForm->user)->getJson('/api/max-bots')
+            ->assertJsonPath('data.0.canManage', true)
+            ->assertJsonPath('data.0.defaultFormId', $ownerForm->id);
+    }
+
+    public function test_bot_cannot_be_made_shared_through_the_api(): void
+    {
+        [$form, $bot] = $this->formWithBot();
+
+        $this->actingAs($form->user)->patchJson("/api/max-bots/{$bot->id}", ['defaultFormId' => null, 'is_shared' => true, 'shared' => true])->assertOk();
+
+        $this->assertFalse($bot->refresh()->is_shared);
+    }
+
     public function test_browser_cannot_claim_visitor_id_reserved_for_max_accounts(): void
     {
         [$form, , $name, $phone] = $this->formWithBot();

@@ -5,13 +5,15 @@ namespace App\Models;
 use Database\Factories\MaxBotFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Чат-бот MAX владельца форм: его мини-приложение открывает формы этого же владельца.
+ * Чат-бот MAX: его мини-приложение открывает формы своего пространства, а общий бот сервиса — формы любого.
  */
 #[Fillable(['max_user_id', 'username', 'name', 'token', 'default_form_id'])]
 #[Hidden(['token'])]
@@ -28,6 +30,7 @@ class MaxBot extends Model
         return [
             'max_user_id' => 'integer',
             'token' => 'encrypted',
+            'is_shared' => 'boolean',
         ];
     }
 
@@ -45,6 +48,27 @@ class MaxBot extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    /**
+     * Боты, в которых можно открывать формы пространства: его собственные и общий бот сервиса.
+     *
+     * @param  Builder<MaxBot>  $query
+     */
+    #[Scope]
+    protected function availableTo(Builder $query, ?string $workspaceId): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->where('is_shared', true)
+            ->when($workspaceId !== null, fn (Builder $query) => $query->orWhere('workspace_id', $workspaceId)));
     }
 
     /**

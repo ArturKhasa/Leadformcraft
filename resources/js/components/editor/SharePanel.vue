@@ -22,6 +22,7 @@ onMounted(async () => {
     try {
         const { data } = await api.get('/max-bots');
         maxBots.value = data.data;
+        // Свой бот идёт в списке первым; если его нет — общий бот сервиса.
         maxBotId.value = data.data[0]?.id ?? null;
     } catch {
         maxBots.value = [];
@@ -58,7 +59,7 @@ async function copy(key, text) {
         <section class="card flex flex-col gap-3 p-5" aria-labelledby="share-max-title">
             <h2 id="share-max-title" class="text-base font-semibold text-neutral-900">Мини-приложение MAX</h2>
             <p class="text-sm text-neutral-600">
-                Форма откроется внутри MAX в вашем чат-боте: имя подставится из профиля, а в заявке сохранится, кто её оставил.
+                Форма откроется внутри MAX в чат-боте: имя подставится из профиля, а в заявке сохранится, кто её оставил.
             </p>
 
             <p v-if="maxBots === null" class="text-sm text-neutral-500" role="status">Загрузка…</p>
@@ -66,14 +67,21 @@ async function copy(key, text) {
                 <div v-if="maxBots.length > 1">
                     <label for="share-max-bot" class="label">Чат-бот</label>
                     <select id="share-max-bot" v-model="maxBotId" class="input">
-                        <option v-for="bot in maxBots" :key="bot.id" :value="bot.id">{{ bot.name }} (@{{ bot.username }})</option>
+                        <option v-for="bot in maxBots" :key="bot.id" :value="bot.id">
+                            {{ bot.name }} (@{{ bot.username }}){{ bot.shared ? ' — общий бот сервиса' : '' }}
+                        </option>
                     </select>
                 </div>
                 <div class="flex gap-2">
                     <input :value="maxLink" readonly :aria-label="`Ссылка на форму в боте ${maxBot?.name ?? ''}`" class="input" @focus="$event.target.select()" />
                     <button type="button" class="btn btn-primary shrink-0" @click="copy('max', maxLink)">{{ copied === 'max' ? 'Скопировано' : 'Копировать' }}</button>
                 </div>
-                <p class="text-xs text-neutral-500">
+                <p v-if="maxBot?.shared && !maxBot.canManage" class="text-xs text-neutral-500">
+                    Это общий бот сервиса «{{ maxBot.name }}»: работает сразу, без настройки. Чтобы форма открывалась под вашим названием и ваш бот мог
+                    писать людям, подключите своего в разделе
+                    <RouterLink :to="{ name: 'max-bots' }" class="text-brand-700 underline">«Чат-боты MAX»</RouterLink>.
+                </p>
+                <p v-else class="text-xs text-neutral-500">
                     Ссылка открывает именно эту форму. Кнопка мини-приложения в самом боте открывает форму по умолчанию — её выбирают в разделе
                     <RouterLink :to="{ name: 'max-bots' }" class="text-brand-700 underline">«Чат-боты MAX»</RouterLink>.
                 </p>
