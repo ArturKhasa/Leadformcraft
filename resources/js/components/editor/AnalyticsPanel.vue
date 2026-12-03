@@ -83,7 +83,7 @@ function share(item, breakdown) {
                     <h2 id="chart-title" class="text-base font-semibold text-neutral-900">Просмотры и заявки по дням</h2>
                     <ul class="flex gap-4 text-sm text-neutral-600">
                         <li class="flex items-center gap-2"><span class="size-3 rounded-sm bg-neutral-300" />Просмотры</li>
-                        <li class="flex items-center gap-2"><span class="size-3 rounded-sm bg-neutral-900" />Заявки</li>
+                        <li class="flex items-center gap-2"><span class="size-3 rounded-sm bg-brand-600" />Заявки</li>
                     </ul>
                 </div>
                 <div class="mt-4 overflow-x-auto">
@@ -96,7 +96,7 @@ function share(item, breakdown) {
                             :aria-label="`${dayLabel.format(new Date(day.date))}: просмотров ${day.views}, заявок ${day.leads}, упущенных ${day.missed}`"
                         >
                             <span class="w-1/2 max-w-3 rounded-t-sm bg-neutral-300" :style="{ height: height(day.views) }" />
-                            <span class="w-1/2 max-w-3 rounded-t-sm bg-neutral-900" :style="{ height: height(day.leads) }" />
+                            <span class="w-1/2 max-w-3 rounded-t-sm bg-brand-600" :style="{ height: height(day.leads) }" />
                             <span
                                 class="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded bg-neutral-900 px-2 py-1 text-xs text-white group-hover:block group-focus:block"
                             >
@@ -123,7 +123,7 @@ function share(item, breakdown) {
                                 <span class="font-medium text-neutral-900">{{ item.count }}</span>
                             </div>
                             <div class="mt-1 h-1.5 rounded-full bg-neutral-100">
-                                <div class="h-full rounded-full bg-neutral-900" :style="{ width: share(item, breakdown) }" />
+                                <div class="h-full rounded-full bg-brand-600" :style="{ width: share(item, breakdown) }" />
                             </div>
                         </li>
                     </ul>

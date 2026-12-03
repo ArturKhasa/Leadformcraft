@@ -60,7 +60,7 @@ function onPaste(event) {
 </script>
 
 <template>
-    <div class="rounded-md border border-neutral-300 bg-white focus-within:border-neutral-900 focus-within:ring-2 focus-within:ring-neutral-900/20">
+    <div class="rounded-md border border-neutral-300 bg-white focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
         <div class="flex flex-wrap gap-1 border-b border-neutral-200 p-1.5" role="toolbar" :aria-label="`Форматирование: ${label}`">
             <button
                 v-for="tool in TOOLS"

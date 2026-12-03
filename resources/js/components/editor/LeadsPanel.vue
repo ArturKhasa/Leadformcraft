@@ -118,7 +118,7 @@ function utmText(lead) {
                     role="tab"
                     :aria-selected="filters.status === status.code"
                     class="rounded px-3 py-1.5"
-                    :class="filters.status === status.code ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
+                    :class="filters.status === status.code ? 'bg-brand-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
                     @click="((filters.status = status.code), reload())"
                 >
                     {{ status.label }}
@@ -157,8 +157,8 @@ function utmText(lead) {
                         {{ lead.status === 'completed' ? 'Отправлена' : 'Упущена' }}
                     </span>
                     <span class="font-medium text-neutral-900">{{ lead.name || 'Без имени' }}</span>
-                    <a v-if="lead.phone" :href="`tel:${lead.phone}`" class="text-sm text-blue-700 underline">{{ lead.phone }}</a>
-                    <a v-if="lead.email" :href="`mailto:${lead.email}`" class="text-sm text-blue-700 underline">{{ lead.email }}</a>
+                    <a v-if="lead.phone" :href="`tel:${lead.phone}`" class="text-sm text-brand-700 underline">{{ lead.phone }}</a>
+                    <a v-if="lead.email" :href="`mailto:${lead.email}`" class="text-sm text-brand-700 underline">{{ lead.email }}</a>
                     <span class="ml-auto text-sm text-neutral-500">{{ formatDateTime(lead.completedAt ?? lead.createdAt) }}</span>
                     <button type="button" class="btn btn-danger px-2" :aria-label="`Удалить заявку ${lead.name || ''}`" @click="remove(lead)">✕</button>
                 </div>

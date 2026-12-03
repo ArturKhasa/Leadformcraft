@@ -142,7 +142,7 @@ function selectTab(code) {
                     role="tab"
                     :aria-selected="tab === item.code"
                     class="-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium"
-                    :class="tab === item.code ? 'border-neutral-900 text-neutral-900' : 'border-transparent text-neutral-500 hover:text-neutral-900'"
+                    :class="tab === item.code ? 'border-brand-600 text-brand-700' : 'border-transparent text-neutral-500 hover:text-neutral-900'"
                     @click="selectTab(item.code)"
                 >
                     {{ item.label }}
@@ -168,7 +168,7 @@ function selectTab(code) {
                                 type="button"
                                 :aria-pressed="previewScreen === option.code"
                                 class="rounded px-2.5 py-1"
-                                :class="previewScreen === option.code ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
+                                :class="previewScreen === option.code ? 'bg-brand-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
                                 @click="previewScreen = option.code"
                             >
                                 {{ option.label }}

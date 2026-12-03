@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../api';
+import AppLogo from '../components/AppLogo.vue';
 import FormRenderer from '../components/form/FormRenderer.vue';
 import { blockMeta } from '../lib/constants';
 import { visitMeta, visitorId } from '../lib/visitor';
@@ -104,7 +105,7 @@ function mapErrors(source) {
 </script>
 
 <template>
-    <main class="flex min-h-screen items-start justify-center bg-neutral-100 px-3 py-6 sm:py-10">
+    <main class="flex min-h-screen flex-col items-center bg-neutral-100 px-3 py-6 sm:py-10">
         <FormRenderer
             v-if="form"
             v-model:privacy="privacy"
@@ -122,5 +123,9 @@ function mapErrors(source) {
             <p class="mt-2 text-neutral-600">Возможно, она была отключена или ссылка неверна.</p>
         </div>
         <p v-else class="mt-20 text-neutral-500" role="status">Загрузка…</p>
+
+        <a href="https://leadformcraft.ru" target="_blank" rel="noopener" class="mt-auto flex items-center gap-2 rounded-sm pt-8 text-sm text-neutral-500 hover:text-neutral-800">
+            Сделано в <AppLogo class="text-[15px]" />
+        </a>
     </main>
 </template>

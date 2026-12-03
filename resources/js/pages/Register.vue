@@ -50,7 +50,7 @@ async function onSubmit() {
             <button
                 type="submit"
                 :disabled="submitting"
-                class="mt-1 w-full rounded-md bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
+                class="btn btn-primary mt-1 w-full py-2.5 text-base"
             >
                 {{ submitting ? 'Создаём аккаунт…' : 'Зарегистрироваться' }}
             </button>
@@ -58,7 +58,7 @@ async function onSubmit() {
 
         <template #footer>
             Уже есть аккаунт?
-            <RouterLink :to="{ name: 'login' }" class="font-medium text-neutral-900 underline">Войти</RouterLink>
+            <RouterLink :to="{ name: 'login' }" class="font-semibold text-brand-700 underline">Войти</RouterLink>
         </template>
     </AuthCard>
 </template>

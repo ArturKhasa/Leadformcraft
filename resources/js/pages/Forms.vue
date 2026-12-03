@@ -94,7 +94,7 @@ async function remove(form) {
 <template>
     <AppLayout>
         <div class="flex flex-wrap items-center justify-between gap-4">
-            <h1 class="text-2xl font-semibold text-neutral-900">Лид-формы</h1>
+            <h1 class="text-3xl font-extrabold tracking-tight text-neutral-950">Лид-формы</h1>
             <button type="button" class="btn btn-primary" :disabled="creating" @click="createForm">
                 {{ creating ? 'Создаём…' : 'Создать форму' }}
             </button>
@@ -112,7 +112,7 @@ async function remove(form) {
                     role="tab"
                     :aria-selected="filters.status === option.code"
                     class="rounded px-3 py-1.5"
-                    :class="filters.status === option.code ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
+                    :class="filters.status === option.code ? 'bg-brand-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
                     @click="filters.status = option.code"
                 >
                     {{ option.label }} · {{ totals[option.code] }}

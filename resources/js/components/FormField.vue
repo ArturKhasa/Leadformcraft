@@ -22,8 +22,8 @@ const model = defineModel({ type: String, default: '' });
             :aria-invalid="errors.length > 0"
             :aria-describedby="errors.length ? `${id}-error` : null"
             required
-            class="block w-full rounded-md border px-3 py-2 text-neutral-900 outline-none focus:ring-2 focus:ring-neutral-900/20"
-            :class="errors.length ? 'border-red-500' : 'border-neutral-300 focus:border-neutral-900'"
+            class="block w-full rounded-md border px-3 py-2.5 text-neutral-900 outline-none focus:ring-2 focus:ring-brand-600/20"
+            :class="errors.length ? 'border-red-500' : 'border-neutral-300 focus:border-brand-600'"
         />
         <p v-if="errors.length" :id="`${id}-error`" class="mt-1 text-sm text-red-600">{{ errors[0] }}</p>
     </div>

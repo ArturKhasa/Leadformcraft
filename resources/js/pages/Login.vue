@@ -44,14 +44,14 @@ async function onSubmit() {
             />
 
             <label class="mb-5 flex items-center gap-2 text-sm text-neutral-700">
-                <input v-model="fields.remember" type="checkbox" class="size-4 rounded border-neutral-300" />
+                <input v-model="fields.remember" type="checkbox" class="size-4 rounded border-neutral-300 accent-brand-600" />
                 Запомнить меня
             </label>
 
             <button
                 type="submit"
                 :disabled="submitting"
-                class="w-full rounded-md bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700 disabled:opacity-60"
+                class="btn btn-primary w-full py-2.5 text-base"
             >
                 {{ submitting ? 'Входим…' : 'Войти' }}
             </button>
@@ -59,7 +59,7 @@ async function onSubmit() {
 
         <template #footer>
             Нет аккаунта?
-            <RouterLink :to="{ name: 'register' }" class="font-medium text-neutral-900 underline">Зарегистрироваться</RouterLink>
+            <RouterLink :to="{ name: 'register' }" class="font-semibold text-brand-700 underline">Зарегистрироваться</RouterLink>
         </template>
     </AuthCard>
 </template>

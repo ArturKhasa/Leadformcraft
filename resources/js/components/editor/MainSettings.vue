@@ -50,7 +50,7 @@ const successLabel = computed(() => successLinkLabel(props.form.successUrl));
                 <label v-for="theme in THEMES" :key="theme.code" class="cursor-pointer" :title="theme.label">
                     <input v-model="form.theme" type="radio" name="theme" :value="theme.code" class="peer sr-only" />
                     <span
-                        class="block size-9 rounded-full ring-offset-2 peer-checked:ring-2 peer-checked:ring-neutral-900 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500"
+                        class="block size-9 rounded-full ring-offset-2 peer-checked:ring-2 peer-checked:ring-brand-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500"
                         :style="{ background: theme.gradient }"
                     />
                     <span class="sr-only">{{ theme.label }}</span>

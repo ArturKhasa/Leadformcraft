@@ -1,4 +1,4 @@
-# Production stack for leadformcraft.ru. PostgreSQL is external (see DB_* in .env).
+# Production stack for app.leadformcraft.ru. PostgreSQL is external (see DB_* in .env).
 services:
     app:
         build:

@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { auth, logout } from '../auth';
+import AppLogo from '../components/AppLogo.vue';
 
 defineProps({
     wide: { type: Boolean, default: false },
@@ -24,8 +25,8 @@ async function onLogout() {
 <template>
     <div class="min-h-screen bg-neutral-50">
         <header class="border-b border-neutral-200 bg-white">
-            <div class="mx-auto flex items-center justify-between gap-4 px-6 py-4" :class="wide ? 'max-w-7xl' : 'max-w-5xl'">
-                <RouterLink :to="{ name: 'home' }" class="font-semibold text-neutral-900">LeadFormConstructor</RouterLink>
+            <div class="mx-auto flex items-center justify-between gap-4 px-6 py-3.5" :class="wide ? 'max-w-7xl' : 'max-w-5xl'">
+                <RouterLink :to="{ name: 'home' }" class="rounded-sm text-xl" aria-label="LeadFormCraft — к списку форм"><AppLogo /></RouterLink>
                 <div class="flex items-center gap-4 text-sm">
                     <span class="hidden text-neutral-600 sm:inline">{{ auth.user?.email }}</span>
                     <button type="button" :disabled="leaving" class="btn" @click="onLogout">Выйти</button>

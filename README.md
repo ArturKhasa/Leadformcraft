@@ -1,6 +1,7 @@
 # LeadFormConstructor
 
-Laravel 13 + Vue 3 (Vite, Tailwind 4). Production: [leadformcraft.ru](https://leadformcraft.ru).
+Laravel 13 + Vue 3 (Vite, Tailwind 4). Production: [app.leadformcraft.ru](https://app.leadformcraft.ru);
+`leadformcraft.ru` and `www` redirect there.
 
 ## Local development
 
@@ -29,7 +30,7 @@ rebuilds the image if `_docker/app` or `_docker/supervisor` changed, and runs
 
 ## HTTPS
 
-Once DNS for `leadformcraft.ru` and `www.leadformcraft.ru` points to the server, run there:
+Once DNS for `app.leadformcraft.ru`, `leadformcraft.ru` and `www.leadformcraft.ru` points to the server, run there:
 
 ```sh
 bash /var/www/LeadFormConstructor/_docker/ssl.sh issue you@example.com
