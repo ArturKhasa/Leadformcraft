@@ -14,7 +14,12 @@ const leaving = ref(false);
 const sections = computed(() => [
     { to: { name: 'home' }, label: 'Формы' },
     { to: { name: 'max-bots' }, label: 'Чат-боты MAX' },
-    ...(isAdmin.value ? [{ to: { name: 'team' }, label: 'Команда' }] : []),
+    ...(isAdmin.value
+        ? [
+              { to: { name: 'integrations' }, label: 'Интеграции' },
+              { to: { name: 'team' }, label: 'Команда' },
+          ]
+        : []),
 ]);
 
 async function onLogout() {

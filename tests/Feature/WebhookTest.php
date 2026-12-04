@@ -53,6 +53,8 @@ class WebhookTest extends TestCase
             'secret' => $secret,
             'onCompleted' => true,
             'onMissed' => false,
+            'integrationId' => null,
+            'integrations' => [],
         ]);
 
         $this->assertSame('https://crm.example.com/hook', $form->refresh()->webhook_url);

@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 #[Fillable([
     'name', 'status', 'company_title', 'title', 'description', 'avatar_image_id', 'cover_enabled', 'cover_image_id',
     'theme', 'button_text', 'success_title', 'success_message', 'success_url', 'submit_once', 'privacy_enabled',
-    'privacy_url', 'webhook_url', 'webhook_on_completed', 'webhook_on_missed', 'yandex_metrika_id', 'vk_pixel_id',
+    'privacy_url', 'webhook_url', 'webhook_on_completed', 'webhook_on_missed', 'yandex_metrika_id', 'vk_pixel_id', 'workspace_webhook_id',
 ])]
 #[Hidden(['webhook_secret'])]
 class Form extends Model
@@ -105,6 +105,40 @@ class Form extends Model
     public function views(): HasMany
     {
         return $this->hasMany(FormView::class);
+    }
+
+    /**
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    /**
+     * Интеграция пространства, выбранная для формы вместо собственного адреса.
+     *
+     * @return BelongsTo<WorkspaceWebhook, $this>
+     */
+    public function workspaceWebhook(): BelongsTo
+    {
+        return $this->belongsTo(WorkspaceWebhook::class);
+    }
+
+    /**
+     * Куда форма отправляет заявки: интеграция пространства, если она выбрана, иначе собственный адрес формы.
+     *
+     * @return array{url: string, secret: string, workspace_webhook_id: string|null}|null
+     */
+    public function webhookTarget(): ?array
+    {
+        if ($this->workspace_webhook_id !== null) {
+            $webhook = $this->workspaceWebhook;
+
+            return $webhook === null ? null : ['url' => $webhook->url, 'secret' => $webhook->secret, 'workspace_webhook_id' => $webhook->id];
+        }
+
+        return blank($this->webhook_url) ? null : ['url' => $this->webhook_url, 'secret' => $this->webhook_secret, 'workspace_webhook_id' => null];
     }
 
     /**

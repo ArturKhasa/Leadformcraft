@@ -44,6 +44,14 @@ class Workspace extends Model
     }
 
     /**
+     * @return HasMany<WorkspaceWebhook, $this>
+     */
+    public function webhooks(): HasMany
+    {
+        return $this->hasMany(WorkspaceWebhook::class);
+    }
+
+    /**
      * @return HasMany<MaxBot, $this>
      */
     public function maxBots(): HasMany

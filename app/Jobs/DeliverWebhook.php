@@ -45,7 +45,7 @@ class DeliverWebhook implements ShouldQueue
                     'User-Agent' => 'LeadFormConstructor-Webhook/1.0',
                     'X-LeadForm-Event' => $delivery->event->value,
                     'X-LeadForm-Delivery' => $delivery->id,
-                    'X-LeadForm-Signature' => 'sha256='.hash_hmac('sha256', $body, $delivery->form->webhook_secret),
+                    'X-LeadForm-Signature' => 'sha256='.hash_hmac('sha256', $body, $delivery->signingSecret()),
                 ])
                 ->withBody($body, 'application/json')
                 ->post($delivery->url);

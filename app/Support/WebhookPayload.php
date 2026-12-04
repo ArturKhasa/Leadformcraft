@@ -113,11 +113,17 @@ final class WebhookPayload
     }
 
     /**
-     * @return array{id: string, name: string, title: string|null}
+     * @return array{id: string, name: string, title: string|null, owner: array{name: string, email: string}|null}
      */
     private static function form(Form $form): array
     {
-        return ['id' => $form->id, 'name' => $form->name, 'title' => $form->title];
+        return [
+            'id' => $form->id,
+            'name' => $form->name,
+            'title' => $form->title,
+            // Автор формы: в общей интеграции пространства по нему видно, чья заявка
+            'owner' => $form->user === null ? null : ['name' => $form->user->name, 'email' => $form->user->email],
+        ];
     }
 
     /**

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['lead_id', 'event', 'url', 'payload', 'status_code', 'response_body', 'error', 'attempts', 'delivered_at'])]
+#[Fillable(['lead_id', 'workspace_webhook_id', 'event', 'url', 'payload', 'status_code', 'response_body', 'error', 'attempts', 'delivered_at'])]
 class WebhookDelivery extends Model
 {
     use HasUuids;
@@ -31,6 +31,22 @@ class WebhookDelivery extends Model
     public function form(): BelongsTo
     {
         return $this->belongsTo(Form::class);
+    }
+
+    /**
+     * @return BelongsTo<WorkspaceWebhook, $this>
+     */
+    public function workspaceWebhook(): BelongsTo
+    {
+        return $this->belongsTo(WorkspaceWebhook::class);
+    }
+
+    /**
+     * Секрет подписи: интеграции пространства, если отправка шла через неё, иначе самой формы.
+     */
+    public function signingSecret(): string
+    {
+        return $this->workspaceWebhook?->secret ?? $this->form->webhook_secret;
     }
 
     /**

@@ -8,7 +8,8 @@ use App\Models\Lead;
 use App\Models\WebhookDelivery;
 
 /**
- * Ставит событие заявки в очередь на отправку, если webhook формы на него подписан.
+ * Ставит событие заявки в очередь на отправку, если форма подписана на него и у неё есть адрес:
+ * собственный или выбранная интеграция пространства.
  */
 final class WebhookDispatcher
 {
@@ -22,14 +23,17 @@ final class WebhookDispatcher
             WebhookEvent::Test => true,
         };
 
-        if (blank($form->webhook_url) || ! $isSubscribed) {
+        $target = $form->webhookTarget();
+
+        if ($target === null || ! $isSubscribed) {
             return null;
         }
 
         $delivery = $form->deliveries()->create([
             'lead_id' => $lead->id,
+            'workspace_webhook_id' => $target['workspace_webhook_id'],
             'event' => $event,
-            'url' => $form->webhook_url,
+            'url' => $target['url'],
             'payload' => WebhookPayload::forLead($event, $lead),
         ]);
 

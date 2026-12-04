@@ -1,6 +1,7 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import api from '../../api';
+import { isAdmin } from '../../auth';
 import { errorMessage, formatDateTime } from '../../lib/format';
 import { useForm } from '../../useForm';
 
@@ -10,7 +11,10 @@ const props = defineProps({
 
 const webhookUrl = `/forms/${props.form.id}/webhook`;
 
-const { fields, errors, message, submitting, submit } = useForm({ url: '', onCompleted: true, onMissed: true });
+// integrationId: null — заявки идут на собственный адрес формы, иначе — в интеграцию пространства.
+const { fields, errors, message, submitting, submit } = useForm({ url: '', onCompleted: true, onMissed: true, integrationId: null });
+const integrations = ref([]);
+const integration = computed(() => integrations.value.find((item) => item.id === fields.integrationId) ?? null);
 const secret = ref('');
 const loaded = ref(false);
 const notice = ref('');
@@ -23,7 +27,7 @@ const EVENT_LABELS = { 'lead.completed': 'Новая заявка', 'lead.missed
 const SAMPLE = `{
   "event": "lead.completed",
   "sentAt": "2026-12-03T12:00:00+00:00",
-  "form": { "id": "…", "name": "Лид-форма", "title": "Запись" },
+  "form": { "id": "…", "name": "Лид-форма", "title": "Запись", "owner": { "name": "Иван", "email": "ivan@company.ru" } },
   "lead": {
     "id": "…",
     "status": "completed",
@@ -64,6 +68,8 @@ function apply(settings) {
     fields.url = settings.url ?? '';
     fields.onCompleted = settings.onCompleted;
     fields.onMissed = settings.onMissed;
+    fields.integrationId = settings.integrationId;
+    integrations.value = settings.integrations;
     secret.value = settings.secret;
 }
 
@@ -136,7 +142,23 @@ function changePage(shift) {
                 <p v-if="message" role="alert" class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ message }}</p>
                 <p v-if="notice" role="status" class="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">{{ notice }}</p>
 
-                <div>
+                <div v-if="integrations.length">
+                    <label for="webhook-target" class="label">Куда отправлять</label>
+                    <select id="webhook-target" v-model="fields.integrationId" :disabled="!loaded" class="input">
+                        <option :value="null">На свой адрес</option>
+                        <option v-for="item in integrations" :key="item.id" :value="item.id">Интеграция пространства: {{ item.name }}</option>
+                    </select>
+                    <p v-if="integration" class="mt-1 text-xs text-neutral-500">
+                        Адрес и секрет подписи «{{ integration.name }}» настроил админ пространства — вводить их не нужно.
+                        <RouterLink v-if="isAdmin" :to="{ name: 'integrations' }" class="text-brand-700 underline">Открыть интеграции</RouterLink>
+                    </p>
+                </div>
+                <p v-else-if="isAdmin" class="text-xs text-neutral-500">
+                    Чтобы не вводить адрес в каждой форме, заведите его один раз в разделе
+                    <RouterLink :to="{ name: 'integrations' }" class="text-brand-700 underline">«Интеграции»</RouterLink> — участники выберут его из списка.
+                </p>
+
+                <div v-if="!integration">
                     <label for="webhook-url" class="label">Адрес</label>
                     <input
                         id="webhook-url"
@@ -206,7 +228,7 @@ function changePage(shift) {
                         </div>
                         <p v-if="delivery.error" class="text-red-600">{{ delivery.error }}</p>
                         <div v-if="deliveries.opened === delivery.id" class="flex flex-col gap-2">
-                            <p class="break-all text-xs text-neutral-500">{{ delivery.url }}</p>
+                            <p class="break-all text-xs text-neutral-500">{{ delivery.url ?? `Интеграция пространства: ${delivery.integration}` }}</p>
                             <pre class="max-h-64 overflow-auto rounded bg-neutral-100 p-2 text-xs">{{ JSON.stringify(delivery.payload, null, 2) }}</pre>
                             <pre v-if="delivery.responseBody" class="max-h-32 overflow-auto rounded bg-neutral-100 p-2 text-xs">{{ delivery.responseBody }}</pre>
                         </div>
@@ -235,13 +257,16 @@ function changePage(shift) {
                 <dd>sha256=HMAC тела запроса с секретом формы</dd>
             </dl>
 
-            <div>
+            <div v-if="!integration">
                 <span class="label">Секрет подписи</span>
                 <div class="flex gap-2">
                     <input :value="secret" readonly aria-label="Секрет подписи" class="input font-mono text-xs" @focus="$event.target.select()" />
                     <button type="button" class="btn shrink-0" :disabled="!loaded || submitting" @click="regenerate">Перевыпустить</button>
                 </div>
             </div>
+            <p v-else class="rounded-md bg-neutral-50 p-3">
+                Запросы подписаны секретом интеграции «{{ integration.name }}». Его знает админ пространства — он указан в разделе «Интеграции».
+            </p>
 
             <h3 class="mt-2 font-medium text-neutral-900">Проверка подписи (PHP)</h3>
             <pre class="overflow-auto rounded bg-neutral-100 p-3 text-xs">{{ VERIFY }}</pre>

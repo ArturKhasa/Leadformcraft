@@ -12,6 +12,7 @@ use App\Http\Controllers\PublicForms\PublicFormController;
 use App\Http\Controllers\PublicForms\PublicMaxBotController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceUserController;
+use App\Http\Controllers\WorkspaceWebhookController;
 use App\Http\Middleware\AuthorizeWorkspaceAdmin;
 use App\Models\MaxBot;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,14 @@ Route::prefix('api')->group(function () {
                 Route::post('/{user}/password', [WorkspaceUserController::class, 'resetPassword'])
                     ->middleware('throttle:30,1')
                     ->name('workspace.users.password');
+            });
+
+            // Интеграции пространства: адреса CRM, которые участники выбирают в своих формах.
+            Route::middleware(AuthorizeWorkspaceAdmin::class)->prefix('workspace/webhooks')->group(function () {
+                Route::get('/', [WorkspaceWebhookController::class, 'index'])->name('workspace.webhooks.index');
+                Route::post('/', [WorkspaceWebhookController::class, 'store'])->middleware('throttle:30,1')->name('workspace.webhooks.store');
+                Route::patch('/{webhook}', [WorkspaceWebhookController::class, 'update'])->name('workspace.webhooks.update');
+                Route::delete('/{webhook}', [WorkspaceWebhookController::class, 'destroy'])->name('workspace.webhooks.destroy');
             });
 
             Route::post('/images', [ImageController::class, 'store'])->middleware('throttle:60,1')->name('images.store');

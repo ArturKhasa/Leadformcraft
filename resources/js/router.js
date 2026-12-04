@@ -43,6 +43,12 @@ const router = createRouter({
             meta: { requiresAuth: true, adminOnly: true },
         },
         {
+            path: '/integrations',
+            name: 'integrations',
+            component: () => import('./pages/Integrations.vue'),
+            meta: { requiresAuth: true, adminOnly: true },
+        },
+        {
             path: '/max-bots',
             name: 'max-bots',
             component: () => import('./pages/MaxBots.vue'),
