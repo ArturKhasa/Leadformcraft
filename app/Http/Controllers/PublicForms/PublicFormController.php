@@ -11,6 +11,7 @@ use App\Models\Form;
 use App\Models\Lead;
 use App\Support\Max\MaxLaunch;
 use App\Support\Max\MaxLaunchResolver;
+use App\Support\Tariffs\Tariffs;
 use App\Support\UserAgent;
 use App\Support\WebhookDispatcher;
 use Illuminate\Database\Eloquent\Builder;
@@ -109,11 +110,11 @@ class PublicFormController extends Controller
         return response()->json(status: 204);
     }
 
-    public function submit(PublicLeadRequest $request, Form $form, WebhookDispatcher $webhooks): JsonResponse
+    public function submit(PublicLeadRequest $request, Form $form, WebhookDispatcher $webhooks, Tariffs $tariffs): JsonResponse
     {
         $attributes = $request->leadAttributes();
 
-        $lead = DB::transaction(function () use ($form, $attributes): ?Lead {
+        $lead = DB::transaction(function () use ($form, $attributes, $tariffs): ?Lead {
             Form::whereKey($form->id)->lockForUpdate()->first();
 
             if ($form->submit_once && $this->hasSubmitted($form, $attributes['visitor_id'], $attributes['phone'], $attributes['email'])) {
@@ -121,7 +122,10 @@ class PublicFormController extends Controller
             }
 
             $lead = $this->findDraft($form, $attributes['visitor_id']) ?? $form->leads()->make();
-            $lead->fill([...$attributes, 'status' => LeadStatus::Completed, 'completed_at' => now(), 'missed_at' => null])->save();
+            $lead->fill([...$attributes, 'status' => LeadStatus::Completed, 'completed_at' => now(), 'missed_at' => null]);
+            // Заявка сверх лимита тарифа не теряется: она скрыта и не уходит в CRM, пока пространство не повысит тариф.
+            $lead->locked_at = $form->workspace !== null && $tariffs->leadsLeft($form->workspace) === 0 ? now() : null;
+            $lead->save();
 
             return $lead;
         });
@@ -131,7 +135,10 @@ class PublicFormController extends Controller
         }
 
         $lead->setRelation('form', $form);
-        $webhooks->dispatch($lead, WebhookEvent::LeadCompleted);
+
+        if (! $lead->isLocked()) {
+            $webhooks->dispatch($lead, WebhookEvent::LeadCompleted);
+        }
 
         return response()->json(['id' => $lead->id], 201);
     }

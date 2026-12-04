@@ -1,0 +1,320 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\BlockType;
+use App\Enums\PaymentStatus;
+use App\Jobs\DeliverWebhook;
+use App\Models\Form;
+use App\Models\FormBlock;
+use App\Models\Lead;
+use App\Models\Payment;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Support\Tariffs\Tariffs;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class TariffTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function tariffs(): Tariffs
+    {
+        return app(Tariffs::class);
+    }
+
+    /**
+     * Форма с единственным необязательным к согласию полем телефона.
+     *
+     * @return array{0: Form, 1: FormBlock}
+     */
+    private function formWithPhone(User $owner): array
+    {
+        $form = Form::factory()->for($owner)->withWebhook()->create(['privacy_enabled' => false]);
+
+        return [$form, FormBlock::factory()->for($form)->ofType(BlockType::InputPhone)->create()];
+    }
+
+    public function test_new_workspace_is_on_free_plan_and_sees_its_usage_and_prices(): void
+    {
+        $admin = User::factory()->create();
+        $form = Form::factory()->for($admin)->create();
+        Form::factory()->for($admin)->archived()->create();
+        Lead::factory()->for($form)->count(3)->create();
+        Lead::factory()->for($form)->missed()->create();
+        Lead::factory()->create();
+
+        $response = $this->actingAs($admin)->getJson('/api/workspace/tariff');
+
+        $response->assertOk()
+            ->assertJsonPath('plan', ['code' => 'free', 'name' => 'Демо', 'maxForms' => 2, 'maxLeads' => 10, 'isFree' => true])
+            ->assertJsonPath('subscription', null)
+            ->assertJsonPath('usage', ['forms' => 1, 'leads' => 3, 'lockedLeads' => 0])
+            ->assertJsonPath('canManage', true)
+            ->assertJsonCount(7, 'plans')
+            ->assertJsonPath('plans.1.code', 'start')
+            ->assertJsonPath('plans.1.prices.1', [
+                'days' => 180, 'discountPercent' => 10, 'regularTotal' => 4740, 'total' => 4266,
+                'per30Days' => 711, 'savingsTotal' => 474, 'credit' => 0, 'amountDue' => 4266,
+            ])
+            ->assertJsonPath('plans.6.maxLeads', null);
+    }
+
+    public function test_member_sees_limits_but_not_payments(): void
+    {
+        $admin = User::factory()->create();
+        $member = User::factory()->member($admin->workspace)->create();
+        Payment::factory()->for($admin->workspace)->create();
+
+        $this->actingAs($member)->getJson('/api/workspace/tariff')
+            ->assertOk()
+            ->assertJsonPath('canManage', false)
+            ->assertJsonPath('payments', [])
+            ->assertJsonPath('pendingPayment', null);
+
+        $this->postJson('/api/workspace/tariff/payments', ['plan' => 'start', 'days' => 30])->assertForbidden();
+        $this->postJson('/api/workspace/tariff/cancel')->assertForbidden();
+    }
+
+    public function test_active_forms_over_plan_limit_get_422_on_create_copy_and_unarchive(): void
+    {
+        $admin = User::factory()->create();
+        $member = User::factory()->member($admin->workspace)->create();
+        $first = Form::factory()->for($admin)->create();
+        Form::factory()->for($member)->create();
+        $archived = Form::factory()->for($admin)->archived()->create();
+        $message = 'На тарифе «Демо» может быть не больше 2 активных форм. Отправьте лишние в архив или повысьте тариф.';
+
+        $this->actingAs($admin)->postJson('/api/forms')->assertUnprocessable()->assertJsonValidationErrors(['plan' => $message]);
+        $this->postJson("/api/forms/{$first->id}/duplicate")->assertUnprocessable()->assertJsonValidationErrors('plan');
+        $this->patchJson("/api/forms/{$archived->id}", ['status' => 'active'])->assertUnprocessable()->assertJsonValidationErrors('plan');
+        // Правка активной формы под лимит не попадает.
+        $this->patchJson("/api/forms/{$first->id}", ['status' => 'active', 'title' => 'Новый'])->assertOk();
+
+        $this->assertSame(3, Form::count());
+
+        $this->patchJson("/api/forms/{$first->id}", ['status' => 'archive'])->assertOk();
+        $this->postJson('/api/forms')->assertCreated();
+    }
+
+    public function test_paid_plan_raises_the_form_limit(): void
+    {
+        $admin = User::factory()->create();
+        Form::factory()->for($admin)->count(2)->create();
+        $this->tariffs()->activate($admin->workspace, $this->tariffs()->plan('start'), 30);
+
+        $this->actingAs($admin)->postJson('/api/forms')->assertCreated();
+    }
+
+    public function test_lead_over_monthly_limit_is_stored_hidden_and_not_sent_to_webhook(): void
+    {
+        Queue::fake([DeliverWebhook::class]);
+        $admin = User::factory()->create();
+        [$form, $phone] = $this->formWithPhone($admin);
+        Lead::factory()->for($form)->count(10)->create(['created_at' => now()->subHour()]);
+
+        $this->postJson("/api/public/forms/{$form->id}/leads", ['visitorId' => 'v1', 'values' => [$phone->id => '+79991112233']])
+            ->assertCreated();
+
+        $lead = Lead::where('visitor_id', 'v1')->sole();
+        $this->assertTrue($lead->isLocked());
+        $this->assertSame('+79991112233', $lead->phone);
+        Queue::assertNothingPushed();
+
+        $this->actingAs($admin)->getJson("/api/forms/{$form->id}/leads")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $lead->id)
+            ->assertJsonPath('data.0.isLocked', true)
+            ->assertJsonPath('data.0.phone', null)
+            ->assertJsonPath('data.0.answers', [])
+            ->assertJsonPath('data.0.ip', null);
+
+        $this->getJson("/api/forms/{$form->id}/leads?search=79991112233")->assertJsonCount(0, 'data');
+        $this->getJson('/api/workspace/tariff')->assertJsonPath('usage', ['forms' => 1, 'leads' => 10, 'lockedLeads' => 1]);
+    }
+
+    public function test_leads_of_previous_period_and_other_workspaces_do_not_spend_the_limit(): void
+    {
+        Queue::fake([DeliverWebhook::class]);
+        $workspace = Workspace::factory()->create(['created_at' => now()->subDays(45)]);
+        $admin = User::factory()->adminOf($workspace)->create();
+        [$form, $phone] = $this->formWithPhone($admin);
+        // Текущий отрезок начался 15 дней назад: эти заявки остались в прошлом.
+        Lead::factory()->for($form)->count(10)->create(['completed_at' => now()->subDays(20)]);
+        Lead::factory()->count(10)->create();
+
+        $this->assertSame(10, $this->tariffs()->leadsLeft($workspace));
+
+        $this->postJson("/api/public/forms/{$form->id}/leads", ['visitorId' => 'v1', 'values' => [$phone->id => '+79991112233']])
+            ->assertCreated();
+
+        $this->assertFalse(Lead::where('visitor_id', 'v1')->sole()->isLocked());
+        Queue::assertPushed(DeliverWebhook::class, 1);
+    }
+
+    public function test_abandoned_draft_over_limit_becomes_hidden_missed_lead(): void
+    {
+        Queue::fake([DeliverWebhook::class]);
+        $admin = User::factory()->create();
+        [$form] = $this->formWithPhone($admin);
+        Lead::factory()->for($form)->count(10)->create();
+        $draft = Lead::factory()->for($form)->draft()->create(['updated_at' => now()->subHour()]);
+
+        $this->artisan('leads:mark-missed')->assertSuccessful();
+
+        $this->assertTrue($draft->refresh()->isLocked());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_admin_requests_a_plan_and_new_request_replaces_the_unpaid_one(): void
+    {
+        $admin = User::factory()->create();
+
+        $first = $this->actingAs($admin)->postJson('/api/workspace/tariff/payments', ['plan' => 'start', 'days' => 30])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', 790)
+            ->assertJsonPath('data.status', 'pending')
+            ->json('data.id');
+
+        $second = $this->postJson('/api/workspace/tariff/payments', ['plan' => 'plus', 'days' => 180])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', 9666)
+            ->json('data.id');
+
+        $this->assertSame(PaymentStatus::Canceled, Payment::find($first)->status);
+        $this->getJson('/api/workspace/tariff')
+            ->assertJsonPath('pendingPayment.id', $second)
+            ->assertJsonCount(2, 'payments')
+            // Запрос сам по себе тариф не включает.
+            ->assertJsonPath('plan.code', 'free');
+    }
+
+    public function test_payment_request_rejects_free_plan_and_unknown_period(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->postJson('/api/workspace/tariff/payments', ['plan' => 'free', 'days' => 90])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['plan', 'days']);
+
+        $this->assertDatabaseEmpty('payments');
+    }
+
+    public function test_admin_cancels_own_pending_request_but_not_foreign_or_paid(): void
+    {
+        $admin = User::factory()->create();
+        $own = Payment::factory()->for($admin->workspace)->create();
+        $paid = Payment::factory()->for($admin->workspace)->paid()->create();
+        $foreign = Payment::factory()->create();
+
+        $this->actingAs($admin)->deleteJson("/api/workspace/tariff/payments/{$foreign->id}")->assertNotFound();
+        $this->deleteJson("/api/workspace/tariff/payments/{$paid->id}")->assertNotFound();
+        $this->deleteJson("/api/workspace/tariff/payments/{$own->id}")->assertNoContent();
+
+        $this->assertSame(PaymentStatus::Canceled, $own->refresh()->status);
+        $this->assertSame(PaymentStatus::Pending, $foreign->refresh()->status);
+        $this->assertSame(PaymentStatus::Paid, $paid->refresh()->status);
+    }
+
+    public function test_confirmed_payment_enables_plan_and_releases_hidden_leads_to_webhook(): void
+    {
+        Queue::fake([DeliverWebhook::class]);
+        $this->freezeSecond();
+        $admin = User::factory()->create();
+        [$form] = $this->formWithPhone($admin);
+        Lead::factory()->for($form)->count(10)->create();
+        $hidden = Lead::factory()->for($form)->create(['locked_at' => now()]);
+        $payment = Payment::factory()->for($admin->workspace)->create(['plan_code' => 'start', 'period_days' => 180]);
+
+        $this->artisan('tariffs:confirm', ['payment' => $payment->id])->assertSuccessful();
+
+        $this->assertSame(PaymentStatus::Paid, $payment->refresh()->status);
+        $subscription = $admin->workspace->subscription()->sole();
+        $this->assertSame('start', $subscription->plan_code);
+        $this->assertEquals(now()->addDays(180), $subscription->expires_at);
+        $this->assertFalse($hidden->refresh()->isLocked());
+        Queue::assertPushed(DeliverWebhook::class, fn (DeliverWebhook $job): bool => $job->delivery->lead_id === $hidden->id);
+
+        // Второй раз тот же запрос не подтверждается.
+        $this->artisan('tariffs:confirm', ['payment' => $payment->id])->assertFailed();
+        $this->assertEquals(now()->addDays(180), $subscription->refresh()->expires_at);
+    }
+
+    public function test_hidden_leads_are_released_only_up_to_the_new_limit(): void
+    {
+        Queue::fake([DeliverWebhook::class]);
+        $admin = User::factory()->create();
+        [$form] = $this->formWithPhone($admin);
+        Lead::factory()->for($form)->count(40)->create(['locked_at' => now()]);
+
+        $this->tariffs()->activate($admin->workspace, $this->tariffs()->plan('start'), 30);
+
+        $this->assertSame(10, Lead::whereNotNull('locked_at')->count());
+        Queue::assertPushed(DeliverWebhook::class, 30);
+    }
+
+    public function test_same_plan_is_extended_from_the_paid_end_and_other_plan_starts_now_with_credit(): void
+    {
+        $this->freezeSecond();
+        $workspace = Workspace::factory()->create();
+        $start = $this->tariffs()->plan('start');
+        $plus = $this->tariffs()->plan('plus');
+
+        $this->tariffs()->activate($workspace, $start, 30);
+        $this->travel(10)->days();
+        $renewed = $this->tariffs()->activate($workspace, $start, 30);
+
+        $this->assertEquals(now()->subDays(10), $renewed->starts_at);
+        $this->assertEquals(now()->addDays(50), $renewed->expires_at);
+
+        // 50 оплаченных дней «Старта» по 790 ₽ за 30 дней засчитываются в цену «Плюса».
+        $quote = $this->tariffs()->quote($workspace, $plus, 30);
+        $this->assertSame(1316, $quote['credit']);
+        $this->assertSame(474, $quote['amountDue']);
+        $this->assertSame(0, $this->tariffs()->quote($workspace, $start, 30)['credit']);
+
+        $upgraded = $this->tariffs()->activate($workspace, $plus, 30);
+        $this->assertEquals(now(), $upgraded->starts_at);
+        $this->assertEquals(now()->addDays(30), $upgraded->expires_at);
+    }
+
+    public function test_plan_ends_on_expiry_and_on_cancel(): void
+    {
+        $admin = User::factory()->create();
+        $this->tariffs()->activate($admin->workspace, $this->tariffs()->plan('premium'), 30);
+
+        $this->actingAs($admin)->getJson('/api/workspace/tariff')
+            ->assertJsonPath('plan.code', 'premium')
+            ->assertJsonPath('subscription.daysLeft', 30);
+
+        $this->postJson('/api/workspace/tariff/cancel')->assertNoContent();
+        $this->getJson('/api/workspace/tariff')->assertJsonPath('plan.code', 'free')->assertJsonPath('subscription', null);
+
+        $other = Workspace::factory()->create();
+        $this->tariffs()->activate($other, $this->tariffs()->plan('start'), 30);
+        $this->travel(31)->days();
+        $this->assertSame('free', $this->tariffs()->planOf($other->refresh())->code);
+    }
+
+    public function test_grant_command_enables_plan_and_rejects_unknown_plan(): void
+    {
+        $workspace = Workspace::factory()->create();
+
+        $this->artisan('tariffs:grant', ['workspace' => $workspace->id, 'plan' => 'gold'])->assertFailed();
+        $this->artisan('tariffs:grant', ['workspace' => $workspace->id, 'plan' => 'free'])->assertFailed();
+        $this->assertDatabaseEmpty('subscriptions');
+
+        $this->artisan('tariffs:grant', ['workspace' => $workspace->id, 'plan' => 'business', '--days' => 90])->assertSuccessful();
+
+        $this->assertSame('business', $this->tariffs()->planOf($workspace->refresh())->code);
+        $this->assertDatabaseHas('payments', ['workspace_id' => $workspace->id, 'plan_code' => 'business', 'amount' => 0, 'status' => 'paid']);
+    }
+
+    public function test_pending_payments_command_lists_requests(): void
+    {
+        $payment = Payment::factory()->create();
+
+        $this->artisan('tariffs:payments')->expectsOutputToContain($payment->id)->assertSuccessful();
+    }
+}

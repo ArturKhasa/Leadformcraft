@@ -49,6 +49,13 @@ const router = createRouter({
             meta: { requiresAuth: true, adminOnly: true },
         },
         {
+            // Лимиты видят все участники, оплатой распоряжается админ
+            path: '/tariff',
+            name: 'tariff',
+            component: () => import('./pages/Tariff.vue'),
+            meta: { requiresAuth: true },
+        },
+        {
             path: '/max-bots',
             name: 'max-bots',
             component: () => import('./pages/MaxBots.vue'),

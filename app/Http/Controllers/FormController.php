@@ -7,6 +7,7 @@ use App\Enums\FormStatus;
 use App\Http\Requests\UpdateFormRequest;
 use App\Http\Resources\FormResource;
 use App\Models\Form;
+use App\Support\Tariffs\Tariffs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class FormController extends Controller
 {
@@ -58,6 +60,8 @@ class FormController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $this->ensureFormFits($request);
+
         $form = DB::transaction(function () use ($request): Form {
             $form = $request->user()->forms()->create(['name' => 'Лид-форма '.now()->toDateString()]);
 
@@ -82,6 +86,8 @@ class FormController extends Controller
      */
     public function duplicate(Request $request, Form $form): JsonResponse
     {
+        $this->ensureFormFits($request);
+
         $copy = DB::transaction(function () use ($request, $form): Form {
             $copy = $form->replicate();
             $copy->forceFill([
@@ -103,7 +109,13 @@ class FormController extends Controller
 
     public function update(UpdateFormRequest $request, Form $form): FormResource
     {
-        $form->update($request->columns());
+        $columns = $request->columns();
+
+        if (($columns['status'] ?? null) === FormStatus::Active->value && ! $form->isActive()) {
+            $this->ensureFormFits($request);
+        }
+
+        $form->update($columns);
 
         return $this->resource($form);
     }
@@ -127,6 +139,19 @@ class FormController extends Controller
         return $user->isAdmin() && $owner !== 'mine'
             ? Form::query()->where('workspace_id', $user->workspace_id)
             : Form::query()->where('user_id', $user->id);
+    }
+
+    /**
+     * Тариф пространства ограничивает число активных форм: новая, копия и возврат из архива проходят одну проверку.
+     */
+    private function ensureFormFits(Request $request): void
+    {
+        $workspace = $request->user()->workspace;
+        $tariffs = app(Tariffs::class);
+
+        if (! $tariffs->canActivateForm($workspace)) {
+            throw ValidationException::withMessages(['plan' => $tariffs->formLimitMessage($workspace)]);
+        }
     }
 
     private function resource(Form $form): FormResource

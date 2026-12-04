@@ -5,7 +5,7 @@ import api from '../api';
 import { isAdmin } from '../auth';
 import AppLayout from '../layouts/AppLayout.vue';
 import { imageUrl, themeGradient } from '../lib/constants';
-import { errorMessage, formatDate } from '../lib/format';
+import { errorMessage, formatDate, plural } from '../lib/format';
 
 const router = useRouter();
 
@@ -17,6 +17,7 @@ const loading = ref(true);
 const creating = ref(false);
 const copying = ref(null);
 const message = ref('');
+const tariff = ref(null);
 
 let searchTimer = null;
 
@@ -29,10 +30,20 @@ async function load() {
         forms.value = data.data;
         totals.value = data.totals;
         lastPage.value = data.meta.last_page;
+        loadTariff();
     } catch (error) {
         message.value = errorMessage(error, 'Не удалось загрузить формы.');
     } finally {
         loading.value = false;
+    }
+}
+
+// Расход тарифа обновляется вместе со списком: число активных форм меняется при создании, копии и архиве.
+async function loadTariff() {
+    try {
+        tariff.value = (await api.get('/workspace/tariff')).data;
+    } catch {
+        tariff.value = null;
     }
 }
 
@@ -119,6 +130,20 @@ async function remove(form) {
                 {{ creating ? 'Создаём…' : 'Создать форму' }}
             </button>
         </div>
+
+        <p v-if="tariff" class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-600">
+            <span>Тариф «{{ tariff.plan.name }}»</span>
+            <span :class="tariff.plan.maxForms !== null && tariff.usage.forms >= tariff.plan.maxForms ? 'font-medium text-red-700' : ''">
+                Активные формы: {{ tariff.usage.forms }} из {{ tariff.plan.maxForms ?? '∞' }}
+            </span>
+            <span :class="tariff.plan.maxLeads !== null && tariff.usage.leads >= tariff.plan.maxLeads ? 'font-medium text-red-700' : ''">
+                Заявки за 30 дней: {{ tariff.usage.leads }} из {{ tariff.plan.maxLeads ?? '∞' }}
+            </span>
+            <span v-if="tariff.usage.lockedLeads" class="font-medium text-red-700">
+                {{ plural(tariff.usage.lockedLeads, 'заявка скрыта', 'заявки скрыты', 'заявок скрыто') }} — лимит исчерпан
+            </span>
+            <RouterLink :to="{ name: 'tariff' }" class="font-medium text-brand-700 underline">{{ tariff.plan.isFree ? 'Повысить тариф' : 'Управлять тарифом' }}</RouterLink>
+        </p>
 
         <div class="mt-6 flex flex-wrap items-center gap-3">
             <div class="flex rounded-md border border-neutral-300 bg-white p-0.5 text-sm" role="tablist" aria-label="Статус форм">

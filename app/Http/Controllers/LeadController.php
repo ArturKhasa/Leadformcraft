@@ -101,7 +101,8 @@ class LeadController extends Controller
             ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
                 $like = '%'.mb_strtolower(addcslashes($search, '%_\\')).'%';
 
-                $query->where(function (Builder $query) use ($like): void {
+                // Скрытые тарифом заявки по контактам не ищутся: иначе их можно было бы подобрать перебором
+                $query->whereNull('locked_at')->where(function (Builder $query) use ($like): void {
                     $query->whereRaw('LOWER(name) LIKE ?', [$like])
                         ->orWhereRaw('LOWER(email) LIKE ?', [$like])
                         ->orWhere('phone', 'like', $like);

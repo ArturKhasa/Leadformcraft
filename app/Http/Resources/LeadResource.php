@@ -21,10 +21,12 @@ class LeadResource extends JsonResource
         return [
             'id' => $this->id,
             'status' => $this->status->value,
-            'name' => $this->name,
-            'phone' => $this->phone,
-            'email' => $this->email,
-            'answers' => $this->answers,
+            // Заявка сверх лимита тарифа: контакты и ответы скрыты, пока пространство не повысит тариф
+            'isLocked' => $this->isLocked(),
+            'name' => $this->isLocked() ? null : $this->name,
+            'phone' => $this->isLocked() ? null : $this->phone,
+            'email' => $this->isLocked() ? null : $this->email,
+            'answers' => $this->isLocked() ? [] : $this->answers,
             // false — человек открыл форму в MAX и ничего не ввёл
             'started' => $this->started,
             // На каком поле остановился тот, кто не отправил форму; null — заполнил всё, но не нажал кнопку
@@ -39,7 +41,7 @@ class LeadResource extends JsonResource
                 'content' => $this->utm_content,
                 'term' => $this->utm_term,
             ],
-            'max' => $this->max_user_id === null ? null : [
+            'max' => $this->max_user_id === null || $this->isLocked() ? null : [
                 'userId' => $this->max_user_id,
                 'chatId' => $this->max_chat_id,
                 'name' => $this->max_name,
@@ -47,7 +49,7 @@ class LeadResource extends JsonResource
             ],
             'referrer' => $this->referrer,
             'pageUrl' => $this->page_url,
-            'ip' => $this->ip,
+            'ip' => $this->isLocked() ? null : $this->ip,
             'platform' => $this->platform,
             'os' => $this->os,
             'browser' => $this->browser,

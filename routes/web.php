@@ -14,6 +14,7 @@ use App\Http\Controllers\RedirectToAppController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\WorkspaceTariffController;
 use App\Http\Controllers\WorkspaceUserController;
 use App\Http\Controllers\WorkspaceWebhookController;
 use App\Http\Middleware\AuthorizeWorkspaceAdmin;
@@ -54,6 +55,14 @@ Route::prefix('api')->group(function () {
                 Route::post('/{user}/password', [WorkspaceUserController::class, 'resetPassword'])
                     ->middleware('throttle:30,1')
                     ->name('workspace.users.password');
+            });
+
+            // Тариф пространства: лимиты видят все участники, оплатой распоряжается админ.
+            Route::get('/workspace/tariff', [WorkspaceTariffController::class, 'show'])->name('workspace.tariff.show');
+            Route::middleware(AuthorizeWorkspaceAdmin::class)->prefix('workspace/tariff')->group(function () {
+                Route::post('/payments', [WorkspaceTariffController::class, 'store'])->middleware('throttle:20,1')->name('workspace.tariff.payments.store');
+                Route::delete('/payments/{payment}', [WorkspaceTariffController::class, 'destroy'])->name('workspace.tariff.payments.destroy');
+                Route::post('/cancel', [WorkspaceTariffController::class, 'cancel'])->name('workspace.tariff.cancel');
             });
 
             // Интеграции пространства: адреса CRM, которые участники выбирают в своих формах.

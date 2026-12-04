@@ -1,0 +1,247 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import api from '../api';
+import { auth } from '../auth';
+import TariffUsage from '../components/TariffUsage.vue';
+import AppLayout from '../layouts/AppLayout.vue';
+import { errorMessage, formatDate, formatMoney, plural } from '../lib/format';
+
+const STATUS_LABELS = {
+    pending: { label: 'Ожидает оплаты', class: 'bg-amber-100 text-amber-800' },
+    paid: { label: 'Оплачен', class: 'bg-green-100 text-green-800' },
+    canceled: { label: 'Отменён', class: 'bg-neutral-200 text-neutral-700' },
+};
+
+const tariff = ref(null);
+const loading = ref(true);
+const message = ref('');
+const days = ref(30);
+const busy = ref(false);
+
+const periods = computed(() => tariff.value?.plans[1]?.prices.map((price) => ({ days: price.days, discount: price.discountPercent })) ?? []);
+const paidPlans = computed(() => tariff.value?.plans.filter((plan) => !plan.isFree) ?? []);
+const freePlan = computed(() => tariff.value?.plans.find((plan) => plan.isFree));
+
+onMounted(load);
+
+async function load() {
+    try {
+        tariff.value = (await api.get('/workspace/tariff')).data;
+    } catch (error) {
+        message.value = errorMessage(error, 'Не удалось загрузить тариф.');
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function run(action, fallback) {
+    if (busy.value) {
+        return;
+    }
+
+    busy.value = true;
+    message.value = '';
+
+    try {
+        await action();
+        await load();
+    } catch (error) {
+        message.value = errorMessage(error, fallback);
+    } finally {
+        busy.value = false;
+    }
+}
+
+const priceOf = (plan) => plan.prices.find((price) => price.days === days.value);
+const isCurrent = (plan) => plan.code === tariff.value.plan.code;
+
+function request(plan) {
+    return run(() => api.post('/workspace/tariff/payments', { plan: plan.code, days: days.value }), 'Не удалось создать запрос на оплату.');
+}
+
+function cancelRequest() {
+    return run(() => api.delete(`/workspace/tariff/payments/${tariff.value.pendingPayment.id}`), 'Не удалось отменить запрос.');
+}
+
+function cancelSubscription() {
+    const text =
+        `Отказаться от тарифа «${tariff.value.plan.name}»?\n\n` +
+        `Сразу начнут действовать лимиты тарифа «${freePlan.value.name}». Деньги за неиспользованную часть периода не возвращаются.`;
+
+    if (confirm(text)) {
+        return run(() => api.post('/workspace/tariff/cancel'), 'Не удалось отменить тариф.');
+    }
+}
+
+function limitText(value, one, few, many) {
+    return value === null ? 'без ограничений' : plural(value, one, few, many);
+}
+</script>
+
+<template>
+    <AppLayout>
+        <h1 class="text-3xl font-extrabold tracking-tight text-neutral-950">Тариф</h1>
+        <p class="mt-2 max-w-2xl text-neutral-600">
+            Тариф действует на всё пространство «{{ auth.user?.workspace?.name }}»: лимиты общие для всех участников и их форм.
+        </p>
+
+        <p v-if="message" role="alert" class="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ message }}</p>
+        <p v-if="loading" class="mt-6 text-neutral-500" role="status">Загрузка…</p>
+
+        <template v-if="tariff">
+            <section class="card mt-6 p-5" aria-labelledby="current-plan-title">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <p class="text-sm text-neutral-500">Текущий тариф</p>
+                        <h2 id="current-plan-title" class="text-2xl font-bold text-neutral-950">{{ tariff.plan.name }}</h2>
+                        <p class="mt-1 text-sm text-neutral-600">
+                            <template v-if="tariff.subscription">
+                                Оплачен до {{ formatDate(tariff.subscription.expiresAt) }} — осталось {{ plural(tariff.subscription.daysLeft, 'день', 'дня', 'дней') }}.
+                                Потом включится «{{ freePlan.name }}».
+                            </template>
+                            <template v-else>Бесплатный, без срока действия.</template>
+                        </p>
+                    </div>
+                    <button v-if="tariff.subscription && tariff.canManage" type="button" class="btn" :disabled="busy" @click="cancelSubscription">
+                        Отказаться от тарифа
+                    </button>
+                </div>
+
+                <div class="mt-5 grid gap-5 sm:grid-cols-2">
+                    <TariffUsage label="Активные формы" :used="tariff.usage.forms" :limit="tariff.plan.maxForms" hint="Формы в архиве в лимит не входят." />
+                    <TariffUsage
+                        label="Заявки за 30 дней"
+                        :used="tariff.usage.leads"
+                        :limit="tariff.plan.maxLeads"
+                        :hint="`Упущенные заявки лимит не расходуют. Счётчик обнулится ${formatDate(tariff.period.endsAt)}`"
+                    />
+                </div>
+
+                <p v-if="tariff.usage.lockedLeads" class="mt-5 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+                    {{ plural(tariff.usage.lockedLeads, 'заявка пришла', 'заявки пришли', 'заявок пришло') }} сверх лимита. Они сохранены, но контакты скрыты и
+                    в CRM не отправлены. После перехода на тариф с большим лимитом они откроются и уйдут в CRM.
+                </p>
+            </section>
+
+            <section v-if="tariff.pendingPayment" class="mt-6 rounded-xl border border-brand-200 bg-brand-50 p-5" role="status" aria-labelledby="pending-title">
+                <h2 id="pending-title" class="font-semibold text-neutral-900">
+                    Ждём оплату: «{{ tariff.pendingPayment.planName }}» на {{ plural(tariff.pendingPayment.periodDays, 'день', 'дня', 'дней') }} —
+                    {{ formatMoney(tariff.pendingPayment.amount) }}
+                </h2>
+                <p class="mt-2 text-sm text-neutral-700">
+                    Тариф включится, как только мы подтвердим оплату.
+                    <template v-if="tariff.paymentContact">Чтобы получить счёт, напишите нам: {{ tariff.paymentContact }}.</template>
+                    <template v-else>Мы свяжемся с вами по почте {{ auth.user?.email }} и пришлём счёт.</template>
+                </p>
+                <button type="button" class="btn mt-4" :disabled="busy" @click="cancelRequest">Отменить запрос</button>
+            </section>
+
+            <section class="mt-8" aria-labelledby="plans-title">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="plans-title" class="text-xl font-bold text-neutral-950">Все тарифы</h2>
+                    <div class="flex rounded-md border border-neutral-300 bg-white p-0.5 text-sm" role="group" aria-label="Период оплаты">
+                        <button
+                            v-for="period in periods"
+                            :key="period.days"
+                            type="button"
+                            :aria-pressed="days === period.days"
+                            class="rounded px-3 py-1.5"
+                            :class="days === period.days ? 'bg-brand-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
+                            @click="days = period.days"
+                        >
+                            {{ period.days }} дней<template v-if="period.discount"> · −{{ period.discount }}%</template>
+                        </button>
+                    </div>
+                </div>
+
+                <p v-if="!tariff.canManage" class="mt-3 text-sm text-neutral-600">Сменить тариф может админ пространства.</p>
+
+                <ul class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <li
+                        v-for="plan in paidPlans"
+                        :key="plan.code"
+                        class="card flex flex-col p-5"
+                        :class="isCurrent(plan) ? 'border-brand-600 ring-1 ring-brand-600' : ''"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-lg font-bold text-neutral-950">{{ plan.name }}</h3>
+                            <span v-if="isCurrent(plan)" class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800">Текущий</span>
+                        </div>
+
+                        <p class="mt-3">
+                            <span class="text-2xl font-bold text-neutral-950 tabular-nums">{{ formatMoney(priceOf(plan).per30Days) }}</span>
+                            <span class="text-sm text-neutral-500"> за 30 дней</span>
+                        </p>
+                        <p v-if="priceOf(plan).days !== 30" class="text-sm text-neutral-600">
+                            {{ formatMoney(priceOf(plan).total) }} за {{ priceOf(plan).days }} дней, экономия {{ formatMoney(priceOf(plan).savingsTotal) }}
+                        </p>
+
+                        <dl class="mt-4 flex flex-col gap-1.5 text-sm">
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-neutral-600">Активные формы</dt>
+                                <dd class="font-medium text-neutral-900">{{ limitText(plan.maxForms, 'форма', 'формы', 'форм') }}</dd>
+                            </div>
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-neutral-600">Заявки за 30 дней</dt>
+                                <dd class="font-medium text-neutral-900">{{ limitText(plan.maxLeads, 'заявка', 'заявки', 'заявок') }}</dd>
+                            </div>
+                        </dl>
+
+                        <p v-if="priceOf(plan).credit" class="mt-3 text-xs text-neutral-600">
+                            Остаток текущего тарифа засчитаем: −{{ formatMoney(priceOf(plan).credit) }}, к оплате {{ formatMoney(priceOf(plan).amountDue) }}.
+                        </p>
+                        <p v-else-if="isCurrent(plan)" class="mt-3 text-xs text-neutral-600">Новый срок добавится к уже оплаченному.</p>
+                        <div class="mt-auto" />
+
+                        <button
+                            v-if="tariff.canManage"
+                            type="button"
+                            class="btn mt-4 py-2"
+                            :class="isCurrent(plan) ? '' : 'btn-primary'"
+                            :disabled="busy"
+                            @click="request(plan)"
+                        >
+                            {{ isCurrent(plan) ? 'Продлить' : 'Подключить' }}
+                        </button>
+                    </li>
+                </ul>
+
+                <p class="mt-4 text-sm text-neutral-600">
+                    Без оплаты действует тариф «{{ freePlan.name }}»: {{ limitText(freePlan.maxForms, 'активная форма', 'активные формы', 'активных форм') }} и
+                    {{ limitText(freePlan.maxLeads, 'заявка', 'заявки', 'заявок') }} за 30 дней.
+                </p>
+            </section>
+
+            <section v-if="tariff.canManage" class="mt-8" aria-labelledby="payments-title">
+                <h2 id="payments-title" class="text-xl font-bold text-neutral-950">История платежей</h2>
+                <p v-if="!tariff.payments.length" class="mt-3 text-sm text-neutral-500">Платежей пока не было.</p>
+                <div v-else class="card mt-4 overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="border-b border-neutral-200 text-left text-neutral-500">
+                            <tr>
+                                <th scope="col" class="px-5 py-3 font-medium">Дата</th>
+                                <th scope="col" class="px-3 py-3 font-medium">Тариф</th>
+                                <th scope="col" class="px-3 py-3 font-medium">Срок</th>
+                                <th scope="col" class="px-3 py-3 text-right font-medium">Сумма</th>
+                                <th scope="col" class="px-5 py-3 font-medium">Статус</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-200">
+                            <tr v-for="payment in tariff.payments" :key="payment.id">
+                                <td class="px-5 py-3 text-neutral-700">{{ formatDate(payment.paidAt ?? payment.createdAt) }}</td>
+                                <td class="px-3 py-3 font-medium text-neutral-900">{{ payment.planName }}</td>
+                                <td class="px-3 py-3 text-neutral-700">{{ plural(payment.periodDays, 'день', 'дня', 'дней') }}</td>
+                                <td class="px-3 py-3 text-right text-neutral-900 tabular-nums">{{ formatMoney(payment.amount) }}</td>
+                                <td class="px-5 py-3">
+                                    <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="STATUS_LABELS[payment.status].class">
+                                        {{ STATUS_LABELS[payment.status].label }}
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </template>
+    </AppLayout>
+</template>

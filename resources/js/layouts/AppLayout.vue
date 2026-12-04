@@ -20,6 +20,7 @@ const sections = computed(() => [
               { to: { name: 'team' }, label: 'Команда' },
           ]
         : []),
+    { to: { name: 'tariff' }, label: 'Тариф' },
 ]);
 
 async function onLogout() {

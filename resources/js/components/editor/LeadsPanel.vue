@@ -175,7 +175,8 @@ function utmText(lead) {
             <li v-for="lead in leads" :key="lead.id" class="card p-4">
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="statusBadge(lead).class">{{ statusBadge(lead).label }}</span>
-                    <span class="font-medium text-neutral-900">{{ lead.name || 'Без имени' }}</span>
+                    <span v-if="lead.isLocked" class="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">Сверх лимита</span>
+                    <span class="font-medium text-neutral-900">{{ lead.isLocked ? 'Контакты скрыты' : lead.name || 'Без имени' }}</span>
                     <a v-if="lead.phone" :href="`tel:${lead.phone}`" class="text-sm text-brand-700 underline">{{ lead.phone }}</a>
                     <a v-if="lead.email" :href="`mailto:${lead.email}`" class="text-sm text-brand-700 underline">{{ lead.email }}</a>
                     <span v-if="lead.max" class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800" :title="`ID пользователя MAX: ${lead.max.userId}`">
@@ -185,7 +186,11 @@ function utmText(lead) {
                     <button type="button" class="btn btn-danger px-2" :aria-label="`Удалить заявку ${lead.name || ''}`" @click="remove(lead)">✕</button>
                 </div>
 
-                <p v-if="stopText(lead)" class="mt-3 text-sm font-medium text-neutral-800">{{ stopText(lead) }}</p>
+                <p v-if="lead.isLocked" class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    Заявка пришла, когда лимит тарифа был исчерпан: контакты скрыты, в CRM она не отправлена.
+                    <RouterLink :to="{ name: 'tariff' }" class="font-medium underline">Повысьте тариф</RouterLink>, чтобы открыть её.
+                </p>
+                <p v-else-if="stopText(lead)" class="mt-3 text-sm font-medium text-neutral-800">{{ stopText(lead) }}</p>
 
                 <dl v-if="lead.answers.length" class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                     <div v-for="answer in lead.answers" :key="answer.blockId" class="flex gap-2">

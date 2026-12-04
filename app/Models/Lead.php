@@ -41,6 +41,7 @@ class Lead extends Model
             'max_chat_id' => 'integer',
             'completed_at' => 'datetime',
             'missed_at' => 'datetime',
+            'locked_at' => 'datetime',
         ];
     }
 
@@ -50,5 +51,13 @@ class Lead extends Model
     public function form(): BelongsTo
     {
         return $this->belongsTo(Form::class);
+    }
+
+    /**
+     * Заявка пришла сверх лимита тарифа: контакты скрыты и в CRM она не ушла.
+     */
+    public function isLocked(): bool
+    {
+        return $this->locked_at !== null;
     }
 }

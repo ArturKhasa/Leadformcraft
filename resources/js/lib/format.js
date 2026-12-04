@@ -16,3 +16,18 @@ export function errorMessage(error, fallback = 'Не удалось выполн
 
     return first ?? data?.message ?? fallback;
 }
+
+const rubles = new Intl.NumberFormat('ru');
+
+export function formatMoney(value) {
+    return `${rubles.format(value)} ₽`;
+}
+
+/** «1 заявка», «3 заявки», «10 заявок». */
+export function plural(count, one, few, many) {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    const word = mod10 === 1 && mod100 !== 11 ? one : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
+
+    return `${count} ${word}`;
+}
