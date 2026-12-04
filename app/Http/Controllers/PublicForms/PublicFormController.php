@@ -9,6 +9,7 @@ use App\Http\Requests\PublicLeadRequest;
 use App\Http\Resources\PublicFormResource;
 use App\Models\Form;
 use App\Models\Lead;
+use App\Support\Max\MaxLaunch;
 use App\Support\Max\MaxLaunchResolver;
 use App\Support\UserAgent;
 use App\Support\WebhookDispatcher;
@@ -28,9 +29,32 @@ class PublicFormController extends Controller
 
         return (new PublicFormResource($form->load('blocks')))->additional([
             'alreadySubmitted' => $form->submit_once && $visitor !== null && $this->hasSubmitted($form, $visitor),
-            // Имя из профиля MAX: подставляется в поля формы, пока посетитель ничего не ввёл
-            'prefill' => $launch === null ? null : ['firstName' => $launch->firstName, 'lastName' => $launch->lastName],
+            // Имя из профиля MAX и телефон из прошлой заявки: подставляются в поля формы, пока посетитель ничего не ввёл
+            'prefill' => $launch === null ? null : [
+                'firstName' => $launch->firstName,
+                'lastName' => $launch->lastName,
+                'phone' => $this->knownPhone($form, $launch),
+            ],
         ]);
+    }
+
+    /**
+     * Телефон, который этот пользователь MAX уже оставлял в формах того же пространства.
+     * Чужим пространствам (в том числе через общий бот) номер не раскрывается.
+     */
+    private function knownPhone(Form $form, MaxLaunch $launch): ?string
+    {
+        if ($form->workspace_id === null) {
+            return null;
+        }
+
+        return Lead::query()
+            ->where('max_user_id', $launch->userId)
+            ->whereNotNull('phone')
+            ->whereIn('form_id', Form::query()->select('id')->where('workspace_id', $form->workspace_id))
+            ->latest('updated_at')
+            ->orderBy('id')
+            ->value('phone');
     }
 
     public function view(Request $request, Form $form, MaxLaunchResolver $max): JsonResponse

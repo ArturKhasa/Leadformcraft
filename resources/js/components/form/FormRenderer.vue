@@ -12,6 +12,8 @@ const props = defineProps({
     screen: { type: String, default: 'form' },
     submitting: { type: Boolean, default: false },
     message: { type: String, default: '' },
+    // Запрос номера у мессенджера (в MAX): вызывается, когда человек нажимает на пустое поле телефона.
+    requestPhone: { type: Function, default: null },
 });
 
 const privacy = defineModel('privacy', { type: Boolean, default: false });
@@ -46,6 +48,31 @@ watch(
     },
     { immediate: true, deep: true },
 );
+
+// Номер у мессенджера спрашиваем один раз: после отказа человек спокойно вводит его сам.
+let phoneAsked = false;
+
+async function onFieldFocus(block, event) {
+    if (block.type !== 'InputPhone' || !props.requestPhone || phoneAsked || props.values[block.id]) {
+        return;
+    }
+
+    phoneAsked = true;
+
+    // Убираем фокус, чтобы клавиатура не перекрывала окно мессенджера.
+    const input = event.target;
+    input.blur();
+
+    const phone = await props.requestPhone();
+
+    if (phone && !props.values[block.id]) {
+        props.values[block.id] = phone;
+        emit('change');
+    } else {
+        // Отказ или номер недоступен: возвращаем человека в поле для ручного ввода.
+        input.focus();
+    }
+}
 
 function isSelected(block, optionId) {
     return props.values[block.id]?.options.includes(optionId) ?? false;
@@ -178,6 +205,7 @@ function toggleOption(block, optionId) {
                             class="input rounded-xl py-3 text-base"
                             :class="errors[block.id] ? 'border-red-500' : ''"
                             @input="emit('change')"
+                            @focus="onFieldFocus(block, $event)"
                         />
                         <p v-if="errors[block.id]" :id="`error-${block.id}`" class="mt-1 text-sm text-red-600" role="alert">
                             {{ errors[block.id] }}

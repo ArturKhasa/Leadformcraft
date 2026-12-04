@@ -113,6 +113,32 @@ export function maxStartUtm() {
     return parseMaxStartParam(rawStartParam()).utm;
 }
 
+let phoneRequested = false;
+
+/**
+ * Просит у MAX номер телефона: мессенджер показывает своё окно, и после согласия возвращает номер.
+ * Спрашиваем один раз за открытие формы; при отказе или вне MAX возвращается null — человек вводит номер сам.
+ */
+export async function requestMaxPhone() {
+    const request = window.WebApp?.requestContact;
+
+    if (phoneRequested || typeof request !== 'function') {
+        return null;
+    }
+
+    phoneRequested = true;
+
+    try {
+        const contact = await request.call(window.WebApp);
+        const digits = String(contact?.phone ?? '').replace(/\D/g, '');
+
+        // MAX отдаёт номер без «+», например 79991234567.
+        return digits.length >= 10 && digits.length <= 15 ? `+${digits}` : null;
+    } catch {
+        return null;
+    }
+}
+
 /** Подключает мост MAX; страница работает и без него, поэтому ошибки загрузки не мешают. */
 export function loadMaxBridge() {
     if (document.getElementById('max-bridge')) {

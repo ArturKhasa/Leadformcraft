@@ -465,6 +465,45 @@ class MaxMiniAppTest extends TestCase
         $this->assertFalse($bot->refresh()->is_shared);
     }
 
+    public function test_returning_max_user_gets_phone_from_earlier_lead_in_the_same_workspace(): void
+    {
+        [$form] = $this->formWithBot();
+        $headers = $this->maxHeaders($this->initData());
+        $url = "/api/public/forms/{$form->id}?maxBot=romashka_bot";
+
+        // Первый визит: номера ещё нет.
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('prefill.phone', null);
+
+        // Человек оставлял номер в другой форме того же пространства (даже не отправив её).
+        $other = Form::factory()->for($form->user)->create();
+        Lead::factory()->for($other)->draft()->create(['max_user_id' => 7827816, 'phone' => '+79990000001', 'updated_at' => now()->subDay()]);
+        Lead::factory()->for($other)->create(['max_user_id' => 7827816, 'phone' => '+79991234567']);
+        // Чужие заявки не подходят: другой пользователь MAX и заявка без аккаунта MAX.
+        Lead::factory()->for($form)->create(['max_user_id' => 111, 'phone' => '+70000000111']);
+        Lead::factory()->for($form)->create(['max_user_id' => null, 'phone' => '+70000000222']);
+
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('prefill.phone', '+79991234567');
+
+        // Без подтверждённого запуска из MAX номер не отдаётся.
+        $this->getJson("/api/public/forms/{$form->id}")->assertJsonPath('prefill', null);
+        $this->getJson($url, $this->maxHeaders($this->initData(token: 'forged')))->assertJsonPath('prefill', null);
+    }
+
+    public function test_phone_is_not_shared_between_workspaces_through_the_shared_bot(): void
+    {
+        [$ownerForm, $bot] = $this->formWithBot();
+        $bot->forceFill(['is_shared' => true])->save();
+        Lead::factory()->for($ownerForm)->create(['max_user_id' => 7827816, 'phone' => '+79991234567']);
+
+        // Форма другого пространства открыта тем же человеком в общем боте.
+        $strangerForm = Form::factory()->create();
+
+        $this->getJson("/api/public/forms/{$strangerForm->id}?maxBot=romashka_bot", $this->maxHeaders($this->initData()))
+            ->assertOk()
+            ->assertJsonPath('prefill.firstName', 'Артур')
+            ->assertJsonPath('prefill.phone', null);
+    }
+
     public function test_browser_cannot_claim_visitor_id_reserved_for_max_accounts(): void
     {
         [$form, , $name, $phone] = $this->formWithBot();

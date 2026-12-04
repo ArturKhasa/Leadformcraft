@@ -6,7 +6,7 @@ import { initAnalytics, trackLead } from '../lib/analytics';
 import AppLogo from '../components/AppLogo.vue';
 import FormRenderer from '../components/form/FormRenderer.vue';
 import { blockMeta } from '../lib/constants';
-import { loadMaxBridge, maxInitData, maxStartFormId, maxStartUtm } from '../lib/max';
+import { loadMaxBridge, maxInitData, maxStartFormId, maxStartUtm, requestMaxPhone } from '../lib/max';
 import { visitMeta, visitorId } from '../lib/visitor';
 
 const route = useRoute();
@@ -152,6 +152,7 @@ function mapErrors(source) {
             :screen="screen"
             :submitting="submitting"
             :message="message"
+            :request-phone="initData ? requestMaxPhone : null"
             @change="onChange"
             @submit="onSubmit"
         />
