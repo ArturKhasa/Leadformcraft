@@ -18,6 +18,15 @@
     --color-brand-700: #5a22c9;
     --color-brand-800: #4a1da3;
     --color-brand-900: #3d1b82;
+
+    /* Стрелка на кнопках лендинга */
+    --animate-nudge: nudge 1.3s ease-in-out infinite;
+
+    @keyframes nudge {
+        50% {
+            transform: translateX(3px);
+        }
+    }
 }
 
 @layer base {

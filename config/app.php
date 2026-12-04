@@ -56,6 +56,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Landing Domain
+    |--------------------------------------------------------------------------
+    |
+    | The host that serves the marketing landing page instead of the
+    | application. Every other address of this host redirects to the
+    | application URL above. Set it to an empty value to disable.
+    |
+    */
+
+    'landing_domain' => env('LANDING_DOMAIN', 'leadformcraft.ru'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

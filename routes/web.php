@@ -10,12 +10,21 @@ use App\Http\Controllers\LeadController;
 use App\Http\Controllers\MaxBotController;
 use App\Http\Controllers\PublicForms\PublicFormController;
 use App\Http\Controllers\PublicForms\PublicMaxBotController;
+use App\Http\Controllers\RedirectToAppController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceUserController;
 use App\Http\Controllers\WorkspaceWebhookController;
 use App\Http\Middleware\AuthorizeWorkspaceAdmin;
 use App\Models\MaxBot;
 use Illuminate\Support\Facades\Route;
+
+// Лендинг живёт на корневом домене; остальные его адреса уходят в приложение (старые ссылки на формы).
+if ($landingDomain = config('app.landing_domain')) {
+    Route::domain($landingDomain)->group(function () {
+        Route::view('/', 'landing')->name('landing');
+        Route::any('/{any}', RedirectToAppController::class)->where('any', '.*');
+    });
+}
 
 Route::prefix('api')->group(function () {
     Route::middleware(['guest', 'throttle:10,1'])->group(function () {
