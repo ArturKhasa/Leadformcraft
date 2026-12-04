@@ -11,6 +11,8 @@ use App\Http\Controllers\MaxBotController;
 use App\Http\Controllers\PublicForms\PublicFormController;
 use App\Http\Controllers\PublicForms\PublicMaxBotController;
 use App\Http\Controllers\RedirectToAppController;
+use App\Http\Controllers\RobotsController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceUserController;
 use App\Http\Controllers\WorkspaceWebhookController;
@@ -22,6 +24,8 @@ use Illuminate\Support\Facades\Route;
 if ($landingDomain = config('app.landing_domain')) {
     Route::domain($landingDomain)->group(function () {
         Route::view('/', 'landing')->name('landing');
+        Route::get('/sitemap.xml', SitemapController::class)->name('landing.sitemap');
+        Route::get('/robots.txt', RobotsController::class);
         Route::any('/{any}', RedirectToAppController::class)->where('any', '.*');
     });
 }
@@ -122,6 +126,9 @@ Route::prefix('api')->group(function () {
         Route::post('/leads', [PublicFormController::class, 'submit'])->middleware('throttle:20,1')->name('public.forms.submit');
     });
 });
+
+// robots.txt отдаёт приложение, а не статический файл: у лендинга он свой, со ссылкой на sitemap.
+Route::get('/robots.txt', RobotsController::class)->name('robots');
 
 // Публичная страница формы.
 Route::view('/f/{form}', 'app')->whereUuid('form')->name('forms.public');

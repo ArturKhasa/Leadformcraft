@@ -4,6 +4,52 @@
     $loginUrl = $appUrl.'/login';
     $title = 'LeadFormCraft — конструктор лид-форм для MAX и сайта';
     $description = 'Собирайте заявки через формы в мини-приложении MAX, по ссылке и на сайте. Автозаполнение контактов, упущенные лиды, аналитика по шагам и передача заявок в CRM.';
+    $ogImage = route('landing').'/og.png';
+    $faq = [
+        ['Нужен ли свой чат-бот, чтобы открыть форму в MAX?', 'Нет. Форму можно сразу открыть через общего бота сервиса. Свой чат-бот подключают, когда хотят, чтобы мини-приложение открывалось под названием компании.'],
+        ['Как разместить форму на сайте?', 'Скопируйте готовый код для вставки и добавьте его на страницу — форма появится на сайте. Либо просто поставьте прямую ссылку на форму на кнопку или в меню.'],
+        ['Как заявки попадают в CRM?', 'Через вебхук: сервис отправляет данные заявки на адрес вашей CRM или сервиса автоматизации сразу после отправки формы. Результат каждой отправки виден в журнале доставки.'],
+        ['Что такое упущенный лид?', 'Это заявка человека, который открыл форму и начал её заполнять, но не отправил. Введённые данные сохраняются, и если он успел указать телефон или email, с ним можно связаться.'],
+        ['Можно ли понять, какая реклама приносит заявки?', 'Да. UTM-метки из ссылки сохраняются в каждой заявке, в том числе при открытии формы в MAX, а аналитика показывает просмотры, заявки и конверсию по дням.'],
+    ];
+    $structuredData = [
+        '@context' => 'https://schema.org',
+        '@graph' => [
+            [
+                '@type' => 'Organization',
+                '@id' => route('landing').'#organization',
+                'name' => 'LeadFormCraft',
+                'url' => route('landing'),
+                'logo' => route('landing').'/apple-touch-icon.png',
+            ],
+            [
+                '@type' => 'WebSite',
+                '@id' => route('landing').'#website',
+                'name' => 'LeadFormCraft',
+                'url' => route('landing'),
+                'inLanguage' => 'ru',
+                'publisher' => ['@id' => route('landing').'#organization'],
+            ],
+            [
+                '@type' => 'SoftwareApplication',
+                'name' => 'LeadFormCraft',
+                'description' => $description,
+                'url' => route('landing'),
+                'applicationCategory' => 'BusinessApplication',
+                'operatingSystem' => 'Web',
+                'inLanguage' => 'ru',
+                'publisher' => ['@id' => route('landing').'#organization'],
+            ],
+            [
+                '@type' => 'FAQPage',
+                'mainEntity' => array_map(fn (array $item): array => [
+                    '@type' => 'Question',
+                    'name' => $item[0],
+                    'acceptedAnswer' => ['@type' => 'Answer', 'text' => $item[1]],
+                ], $faq),
+            ],
+        ],
+    ];
     $formGradient = 'linear-gradient(rgb(255, 77, 135) 0%, rgb(159, 64, 255) 100%)';
 @endphp
 <!DOCTYPE html>
@@ -19,6 +65,18 @@
         <meta property="og:url" content="{{ route('landing') }}">
         <meta property="og:title" content="{{ $title }}">
         <meta property="og:description" content="{{ $description }}">
+        <meta property="og:site_name" content="LeadFormCraft">
+        <meta property="og:locale" content="ru_RU">
+        <meta property="og:image" content="{{ $ogImage }}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="{{ $title }}">
+        <meta name="twitter:description" content="{{ $description }}">
+        <meta name="twitter:image" content="{{ $ogImage }}">
+        <meta name="robots" content="index, follow, max-image-preview:large">
+
+        <script type="application/ld+json">{!! json_encode($structuredData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
 
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -212,6 +270,21 @@
                 <p>Добавьте коллег в общее пространство: админ управляет участниками и интеграциями, остальные создают формы и разбирают заявки.</p>
                 <p>Удачную форму можно скопировать одним нажатием и адаптировать под новую акцию или нового клиента.</p>
             </x-landing.feature>
+
+            <section class="rounded-3xl bg-white px-5 py-10 sm:px-10 md:px-16 md:py-16" aria-labelledby="faq-title">
+                <h2 id="faq-title" class="text-[clamp(1.75rem,1.5rem+1vw,2.25rem)] leading-tight font-semibold tracking-tight text-neutral-950">Частые вопросы</h2>
+                <div class="mt-6 flex flex-col divide-y divide-neutral-200">
+                    @foreach ($faq as [$question, $answer])
+                        <details class="group py-4">
+                            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-[clamp(1.05rem,1rem+0.3vw,1.25rem)] font-semibold text-neutral-950 [&::-webkit-details-marker]:hidden">
+                                <h3>{{ $question }}</h3>
+                                <span class="text-2xl leading-none font-medium text-brand-600 transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+                            </summary>
+                            <p class="mt-3 max-w-3xl text-[clamp(1rem,0.95rem+0.3vw,1.2rem)] leading-snug font-medium text-neutral-600">{{ $answer }}</p>
+                        </details>
+                    @endforeach
+                </div>
+            </section>
 
             <section class="flex flex-col items-start gap-8 rounded-3xl bg-brand-600 px-5 py-10 text-white sm:px-10 md:px-16 md:py-16">
                 <h2 class="text-[clamp(1.75rem,1.5rem+1vw,2.25rem)] leading-tight font-semibold tracking-tight text-balance">

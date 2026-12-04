@@ -32,6 +32,34 @@ class LandingTest extends TestCase
             ->assertRedirect('https://app.example.test/api/login');
     }
 
+    public function test_landing_domain_robots_allows_crawling_and_points_to_the_sitemap(): void
+    {
+        $landingUrl = 'http://'.config('app.landing_domain');
+
+        $this->get($landingUrl.'/robots.txt')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+            ->assertSeeInOrder(['User-agent: *', 'Disallow:', 'Sitemap: '.$landingUrl.'/sitemap.xml']);
+    }
+
+    public function test_application_domain_robots_does_not_advertise_the_landing_sitemap(): void
+    {
+        $this->get('/robots.txt')
+            ->assertOk()
+            ->assertSee('User-agent: *')
+            ->assertDontSee('Sitemap');
+    }
+
+    public function test_landing_sitemap_lists_the_landing_page(): void
+    {
+        $landingUrl = 'http://'.config('app.landing_domain');
+
+        $this->get($landingUrl.'/sitemap.xml')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
+            ->assertSee('<loc>'.$landingUrl.'</loc>', false);
+    }
+
     public function test_application_domain_root_renders_the_application_instead_of_the_landing(): void
     {
         $this->get('/')->assertOk()->assertViewIs('app');
