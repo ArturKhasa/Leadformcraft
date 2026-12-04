@@ -18,12 +18,99 @@ export function maxInitData() {
     return fragmentInitData ?? (window.WebApp?.initData || null);
 }
 
-/** Id формы из ссылки max.ru/<bot>?startapp=<id> или null, если открыта кнопка бота. */
-export function maxStartFormId() {
-    const fromInitData = new URLSearchParams(maxInitData() ?? '').get('start_param');
-    const value = fromInitData || window.WebApp?.initDataUnsafe?.start_param || queryStartParam || '';
+/*
+ * Параметр запуска (startapp). MAX пропускает в нём только латиницу, цифры, «_» и «-», до 512 символов,
+ * а остальные параметры ссылки отбрасывает — поэтому id формы и UTM-метки упакованы в одну строку:
+ *
+ *   <id формы>__s-vk__m-cpc__c-winter_sale
+ *
+ * s, m, c, ct, t — utm_source, utm_medium, utm_campaign, utm_content, utm_term.
+ * Значение с другими символами (кириллица, пробелы) кодируется base64url, ключ получает суффикс 64: c64-0LfQuNC80LA.
+ */
 
-    return UUID.test(value) ? value.toLowerCase() : null;
+export const MAX_START_PARAM_LIMIT = 512;
+
+const UTM_KEYS = { s: 'source', m: 'medium', c: 'campaign', ct: 'content', t: 'term' };
+const SEPARATOR = '__';
+// Фигурные скобки оставляем как есть: это макросы рекламных кабинетов, они заменятся значением до перехода.
+const PLAIN_VALUE = /^[A-Za-z0-9_{}-]+$/;
+
+function toBase64Url(text) {
+    const bytes = new TextEncoder().encode(text);
+
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(value) {
+    const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+
+    return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
+}
+
+/** Собирает параметр запуска: id формы (можно без него — тогда откроется форма по умолчанию) и метки. */
+export function buildMaxStartParam(formId, utm = {}) {
+    const parts = formId ? [formId] : [];
+
+    for (const [key, name] of Object.entries(UTM_KEYS)) {
+        const value = String(utm[name] ?? '').trim();
+
+        if (!value) {
+            continue;
+        }
+
+        const plain = PLAIN_VALUE.test(value) && !value.includes(SEPARATOR) && !value.startsWith('_') && !value.endsWith('_');
+        parts.push(plain ? `${key}-${value}` : `${key}64-${toBase64Url(value)}`);
+    }
+
+    return parts.join(SEPARATOR);
+}
+
+/** Разбирает параметр запуска. Непонятные части пропускаются, чтобы чужая или старая ссылка не ломала форму. */
+export function parseMaxStartParam(value) {
+    const result = { formId: null, utm: {} };
+
+    for (const [index, part] of String(value ?? '').split(SEPARATOR).entries()) {
+        if (index === 0 && UUID.test(part)) {
+            result.formId = part.toLowerCase();
+            continue;
+        }
+
+        const dash = part.indexOf('-');
+        const key = dash === -1 ? '' : part.slice(0, dash);
+        const encoded = key.endsWith('64');
+        const name = UTM_KEYS[encoded ? key.slice(0, -2) : key];
+
+        if (!name) {
+            continue;
+        }
+
+        try {
+            const text = encoded ? fromBase64Url(part.slice(dash + 1)) : part.slice(dash + 1);
+            if (text) {
+                result.utm[name] = text.slice(0, 255);
+            }
+        } catch {
+            // Повреждённое значение метки не мешает открыть форму.
+        }
+    }
+
+    return result;
+}
+
+function rawStartParam() {
+    const fromInitData = new URLSearchParams(maxInitData() ?? '').get('start_param');
+
+    return fromInitData || window.WebApp?.initDataUnsafe?.start_param || queryStartParam || '';
+}
+
+/** Id формы из ссылки max.ru/<bot>?startapp=<id>… или null, если открыта кнопка бота. */
+export function maxStartFormId() {
+    return parseMaxStartParam(rawStartParam()).formId;
+}
+
+/** UTM-метки, упакованные в ссылку на мини-приложение. */
+export function maxStartUtm() {
+    return parseMaxStartParam(rawStartParam()).utm;
 }
 
 /** Подключает мост MAX; страница работает и без него, поэтому ошибки загрузки не мешают. */

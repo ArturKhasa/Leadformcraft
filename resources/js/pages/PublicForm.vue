@@ -6,7 +6,7 @@ import { initAnalytics, trackLead } from '../lib/analytics';
 import AppLogo from '../components/AppLogo.vue';
 import FormRenderer from '../components/form/FormRenderer.vue';
 import { blockMeta } from '../lib/constants';
-import { loadMaxBridge, maxInitData, maxStartFormId } from '../lib/max';
+import { loadMaxBridge, maxInitData, maxStartFormId, maxStartUtm } from '../lib/max';
 import { visitMeta, visitorId } from '../lib/visitor';
 
 const route = useRoute();
@@ -19,6 +19,11 @@ const request = initData ? { params: { maxBot }, headers: { 'X-Max-Init-Data': i
 
 let base = `/public/forms/${route.params.id}`;
 const meta = visitMeta();
+
+// В мини-приложении метки приходят не из адреса страницы, а из параметра запуска.
+if (maxBot) {
+    Object.assign(meta.utm, maxStartUtm());
+}
 
 const form = ref(null);
 const notFound = ref(false);

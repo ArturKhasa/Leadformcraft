@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import api from '../../api';
 import { isAdmin } from '../../auth';
+import { buildMaxStartParam, MAX_START_PARAM_LIMIT } from '../../lib/max';
 
 const props = defineProps({
     form: { type: Object, required: true },
@@ -16,7 +17,18 @@ const embedCode = computed(
 const maxBots = ref(null);
 const maxBotId = ref(null);
 const maxBot = computed(() => maxBots.value?.find((bot) => bot.id === maxBotId.value) ?? null);
-const maxLink = computed(() => (maxBot.value ? `https://max.ru/${maxBot.value.username}?startapp=${props.form.id}` : ''));
+// Метки для ссылки в MAX: мессенджер не передаёт обычные ?utm_…, поэтому они упаковываются в параметр запуска.
+const MAX_UTM_FIELDS = [
+    { key: 'source', label: 'utm_source', placeholder: 'vk' },
+    { key: 'medium', label: 'utm_medium', placeholder: 'cpc' },
+    { key: 'campaign', label: 'utm_campaign', placeholder: 'winter_sale' },
+    { key: 'content', label: 'utm_content', placeholder: 'banner_1' },
+    { key: 'term', label: 'utm_term', placeholder: '' },
+];
+const maxUtm = reactive({ source: '', medium: '', campaign: '', content: '', term: '' });
+const maxStartParam = computed(() => buildMaxStartParam(props.form.id, maxUtm));
+const maxLinkTooLong = computed(() => maxStartParam.value.length > MAX_START_PARAM_LIMIT);
+const maxLink = computed(() => (maxBot.value ? `https://max.ru/${maxBot.value.username}?startapp=${maxStartParam.value}` : ''));
 
 onMounted(async () => {
     try {
@@ -74,8 +86,33 @@ async function copy(key, text) {
                 </div>
                 <div class="flex gap-2">
                     <input :value="maxLink" readonly :aria-label="`Ссылка на форму в боте ${maxBot?.name ?? ''}`" class="input" @focus="$event.target.select()" />
-                    <button type="button" class="btn btn-primary shrink-0" @click="copy('max', maxLink)">{{ copied === 'max' ? 'Скопировано' : 'Копировать' }}</button>
+                    <button type="button" class="btn btn-primary shrink-0" :disabled="maxLinkTooLong" @click="copy('max', maxLink)">
+                        {{ copied === 'max' ? 'Скопировано' : 'Копировать' }}
+                    </button>
                 </div>
+                <p v-if="maxLinkTooLong" role="alert" class="text-sm text-red-600">
+                    Ссылка получилась длиннее, чем принимает MAX ({{ maxStartParam.length }} из {{ MAX_START_PARAM_LIMIT }} символов). Сократите метки.
+                </p>
+
+                <details class="text-sm">
+                    <summary class="cursor-pointer rounded-sm font-medium text-neutral-800">UTM-метки для этой ссылки</summary>
+                    <div class="mt-3 flex flex-col gap-3">
+                        <p class="text-xs text-neutral-500">
+                            Заполните нужные метки — они встроятся в ссылку и сохранятся в заявке так же, как у обычной ссылки на форму. Дописывать
+                            <code class="rounded bg-neutral-100 px-1">?utm_source=…</code> к ссылке в MAX бесполезно: мессенджер такие параметры отбрасывает.
+                        </p>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div v-for="field in MAX_UTM_FIELDS" :key="field.key">
+                                <label :for="`share-max-utm-${field.key}`" class="label">{{ field.label }}</label>
+                                <input :id="`share-max-utm-${field.key}`" v-model.trim="maxUtm[field.key]" type="text" maxlength="255" :placeholder="field.placeholder" class="input" />
+                            </div>
+                        </div>
+                        <p class="text-xs text-neutral-500">
+                            Латиница, цифры, «_» и «-» остаются в ссылке как есть — так же можно вписать макрос рекламного кабинета, например
+                            <code class="rounded bg-neutral-100 px-1">{campaign_id}</code>. Кириллица и пробелы тоже работают, но в ссылке будут закодированы.
+                        </p>
+                    </div>
+                </details>
                 <p v-if="maxBot?.shared && !maxBot.canManage" class="text-xs text-neutral-500">
                     Это общий бот сервиса «{{ maxBot.name }}»: работает сразу, без настройки. Чтобы форма открывалась под вашим названием и ваш бот мог
                     писать людям, подключите своего в разделе
