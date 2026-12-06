@@ -52,4 +52,9 @@ return [
         'vat_code' => (int) env('YOOKASSA_VAT_CODE', 1),
     ],
 
+    // Счётчик Яндекс Метрики на лендинге; ставится только в production. Пустое значение отключает счётчик.
+    'yandex_metrika' => [
+        'counter_id' => env('YANDEX_METRIKA_COUNTER_ID', '114910094'),
+    ],
+
 ];

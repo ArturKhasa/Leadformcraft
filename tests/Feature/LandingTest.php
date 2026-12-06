@@ -103,6 +103,29 @@ class LandingTest extends TestCase
         return array_map(fn (string $slug): array => [$slug], array_combine(array_keys(GuideController::GUIDES), array_keys(GuideController::GUIDES)));
     }
 
+    public function test_landing_includes_the_metrika_counter_only_in_production(): void
+    {
+        config(['services.yandex_metrika.counter_id' => '123456']);
+        $landingUrl = 'http://'.config('app.landing_domain').'/';
+
+        $this->get($landingUrl)->assertOk()->assertDontSee('mc.yandex.ru');
+
+        $this->app->detectEnvironment(fn (): string => 'production');
+
+        $this->get($landingUrl)
+            ->assertOk()
+            ->assertSee('https://mc.yandex.ru/metrika/tag.js?id=123456', false)
+            ->assertSee("ym(123456, 'init'", false);
+    }
+
+    public function test_landing_omits_the_metrika_counter_when_no_counter_is_configured(): void
+    {
+        config(['services.yandex_metrika.counter_id' => '']);
+        $this->app->detectEnvironment(fn (): string => 'production');
+
+        $this->get('http://'.config('app.landing_domain').'/')->assertOk()->assertDontSee('mc.yandex.ru');
+    }
+
     public function test_unknown_guide_returns_404(): void
     {
         $this->get('http://'.config('app.landing_domain').'/guides/unknown')->assertNotFound();

@@ -3,6 +3,8 @@
 @php
     $appUrl = rtrim(config('app.url'), '/');
     $ogImage = route('landing').'/og.png';
+    // Счётчик только в production: локальные и тестовые открытия не должны попадать в статистику.
+    $metrikaId = app()->isProduction() ? (int) config('services.yandex_metrika.counter_id') : 0;
 @endphp
 <!DOCTYPE html>
 <html lang="ru">
@@ -36,8 +38,24 @@
 
         @fonts
         @vite(['resources/css/app.css'])
+
+        @if ($metrikaId)
+            <script>
+                (function(m,e,t,r,i,k,a){
+                    m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+                    m[i].l=1*new Date();
+                    for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+                    k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+                })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id={{ $metrikaId }}', 'ym');
+
+                ym({{ $metrikaId }}, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+            </script>
+        @endif
     </head>
     <body class="bg-brand-50 text-neutral-900 antialiased">
+        @if ($metrikaId)
+            <noscript><div><img src="https://mc.yandex.ru/watch/{{ $metrikaId }}" style="position:absolute; left:-9999px;" alt=""></div></noscript>
+        @endif
         <header class="rounded-b-3xl bg-white">
             <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-8">
                 <a href="{{ route('landing') }}" class="inline-flex items-center gap-2 text-xl leading-none" aria-label="LeadFormCraft — на главную">
