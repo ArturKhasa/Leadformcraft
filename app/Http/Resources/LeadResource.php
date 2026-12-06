@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\LeadStatus;
+use App\Enums\SocialNetwork;
 use App\Models\Lead;
 use App\Support\LeadProgress;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class LeadResource extends JsonResource
             'phone' => $this->isLocked() ? null : $this->phone,
             'email' => $this->isLocked() ? null : $this->email,
             'answers' => $this->isLocked() ? [] : $this->answers,
-            // false — человек открыл форму в MAX и ничего не ввёл
+            // false — человек открыл форму в мини-приложении и ничего не ввёл
             'started' => $this->started,
             // На каком поле остановился тот, кто не отправил форму; null — заполнил всё, но не нажал кнопку
             'stoppedAt' => $this->status !== LeadStatus::Completed && $this->relationLoaded('form')
@@ -41,7 +42,8 @@ class LeadResource extends JsonResource
                 'content' => $this->utm_content,
                 'term' => $this->utm_term,
             ],
-            'max' => $this->max_user_id === null || $this->isLocked() ? null : [
+            'social' => $this->isLocked() ? null : $this->socialProfile(),
+            'max' => $this->social_network !== SocialNetwork::Max || $this->isLocked() ? null : [
                 'userId' => $this->max_user_id,
                 'chatId' => $this->max_chat_id,
                 'name' => $this->max_name,

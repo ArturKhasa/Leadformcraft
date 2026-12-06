@@ -43,6 +43,20 @@ return [
         'init_data_max_age' => (int) env('MAX_INIT_DATA_MAX_AGE', 86400),
     ],
 
+    'telegram' => [
+        'api_url' => env('TELEGRAM_API_URL', 'https://api.telegram.org'),
+        'init_data_max_age' => (int) env('TELEGRAM_INIT_DATA_MAX_AGE', 86400),
+    ],
+
+    // Мини-приложение VK сервиса: в нём формы открываются во ВКонтакте и в Одноклассниках (там у приложения свой id)
+    'vk' => [
+        'app_id' => env('VK_APP_ID'),
+        'secret' => env('VK_APP_SECRET'),
+        'ok_app_id' => env('VK_OK_APP_ID'),
+        // Сколько секунд после запуска мини-приложения его параметры считаются действительными
+        'launch_max_age' => (int) env('VK_LAUNCH_MAX_AGE', 86400),
+    ],
+
     // ЮKassa принимает оплату тарифов по СБП. Без ключей оплата подтверждается вручную: tariffs:confirm
     'yookassa' => [
         'shop_id' => env('YOOKASSA_SHOP_ID'),

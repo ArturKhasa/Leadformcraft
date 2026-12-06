@@ -3,14 +3,15 @@
 namespace App\Http\Controllers\PublicForms;
 
 use App\Enums\LeadStatus;
+use App\Enums\SocialNetwork;
 use App\Enums\WebhookEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PublicLeadRequest;
 use App\Http\Resources\PublicFormResource;
 use App\Models\Form;
 use App\Models\Lead;
-use App\Support\Max\MaxLaunch;
-use App\Support\Max\MaxLaunchResolver;
+use App\Support\Social\Launch;
+use App\Support\Social\LaunchResolver;
 use App\Support\Tariffs\Tariffs;
 use App\Support\UserAgent;
 use App\Support\WebhookDispatcher;
@@ -21,16 +22,16 @@ use Illuminate\Support\Facades\DB;
 
 class PublicFormController extends Controller
 {
-    public function show(Request $request, Form $form, MaxLaunchResolver $max): PublicFormResource
+    public function show(Request $request, Form $form, LaunchResolver $launches): PublicFormResource
     {
         abort_unless($form->isActive(), 404);
 
-        $launch = $max->resolve($request, $form)[1] ?? null;
+        $launch = $launches->resolve($request, $form);
         $visitor = $launch?->visitorId() ?? $this->validateVisitor($request);
 
         return (new PublicFormResource($form->load('blocks')))->additional([
             'alreadySubmitted' => $form->submit_once && $visitor !== null && $this->hasSubmitted($form, $visitor),
-            // Имя из профиля MAX и телефон из прошлой заявки: подставляются в поля формы, пока посетитель ничего не ввёл
+            // Имя из профиля соцсети и телефон из прошлой заявки: подставляются в поля формы, пока посетитель ничего не ввёл
             'prefill' => $launch === null ? null : [
                 'firstName' => $launch->firstName,
                 'lastName' => $launch->lastName,
@@ -40,16 +41,17 @@ class PublicFormController extends Controller
     }
 
     /**
-     * Телефон, который этот пользователь MAX уже оставлял в формах того же пространства.
+     * Телефон, который этот пользователь соцсети уже оставлял в формах того же пространства.
      * Чужим пространствам (в том числе через общий бот) номер не раскрывается.
      */
-    private function knownPhone(Form $form, MaxLaunch $launch): ?string
+    private function knownPhone(Form $form, Launch $launch): ?string
     {
         if ($form->workspace_id === null) {
             return null;
         }
 
         return Lead::query()
+            ->where('social_network', $launch->network->value)
             ->where('max_user_id', $launch->userId)
             ->whereNotNull('phone')
             ->whereIn('form_id', Form::query()->select('id')->where('workspace_id', $form->workspace_id))
@@ -58,26 +60,22 @@ class PublicFormController extends Controller
             ->value('phone');
     }
 
-    public function view(Request $request, Form $form, MaxLaunchResolver $max): JsonResponse
+    public function view(Request $request, Form $form, LaunchResolver $launches): JsonResponse
     {
         abort_unless($form->isActive(), 404);
 
-        [$bot, $launch] = $max->resolve($request, $form) ?? [null, null];
+        $launch = $launches->resolve($request, $form);
 
         $form->views()->create(['visitor_id' => $launch?->visitorId() ?? $this->validateVisitor($request), 'created_at' => now()]);
 
-        // В MAX известно, кто открыл форму: запоминаем его сразу, чтобы не потерять, если он ничего не введёт.
+        // В мини-приложении известно, кто открыл форму: запоминаем его сразу, чтобы не потерять, если он ничего не введёт.
         if ($launch !== null && ! $form->leads()->where('visitor_id', $launch->visitorId())->exists()) {
             $form->leads()->create([
                 'status' => LeadStatus::Draft,
                 'started' => false,
                 'visitor_id' => $launch->visitorId(),
-                'max_bot_id' => $bot->id,
-                'max_user_id' => $launch->userId,
-                'max_chat_id' => $launch->chatId,
-                'max_name' => $launch->fullName(),
-                'max_username' => $launch->username,
-                'source' => 'max',
+                ...$launch->leadAttributes(),
+                'source' => $launch->network->value,
                 'ip' => $request->ip(),
                 'user_agent' => mb_substr((string) $request->userAgent(), 0, 1000) ?: null,
                 ...UserAgent::parse($request->userAgent()),
@@ -146,8 +144,8 @@ class PublicFormController extends Controller
     private function validateVisitor(Request $request): ?string
     {
         return $request->validate([
-            // Префикс max_ зарезервирован за проверенными пользователями MAX
-            'visitorId' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', 'not_regex:/^max_/i'],
+            // Префиксы max_, tg_, vk_, ok_ зарезервированы за проверенными пользователями соцсетей
+            'visitorId' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', 'not_regex:'.SocialNetwork::reservedVisitorPattern()],
         ])['visitorId'] ?? null;
     }
 

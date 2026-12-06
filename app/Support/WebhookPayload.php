@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\BlockType;
 use App\Enums\LeadStatus;
+use App\Enums\SocialNetwork;
 use App\Enums\WebhookEvent;
 use App\Models\Form;
 use App\Models\Lead;
@@ -31,7 +32,7 @@ final class WebhookPayload
                 'createdAt' => $lead->created_at?->toIso8601String(),
                 'completedAt' => $lead->completed_at?->toIso8601String(),
                 'missedAt' => $lead->missed_at?->toIso8601String(),
-                // started: false — человек открыл форму в MAX и ничего не ввёл
+                // started: false — человек открыл форму в мини-приложении и ничего не ввёл
                 'started' => (bool) $lead->started,
                 // Поле, на котором остановился тот, кто не отправил форму; null — заполнил всё
                 'stoppedAt' => $lead->status === LeadStatus::Completed
@@ -48,8 +49,10 @@ final class WebhookPayload
                     'content' => $lead->utm_content,
                     'term' => $lead->utm_term,
                 ],
-                // Заполнено, если форма открыта в мини-приложении MAX: по chatId бот может написать человеку
-                'max' => $lead->max_user_id === null ? null : [
+                // Заполнено, если форма открыта в мини-приложении соцсети: network — max, telegram, vk или ok
+                'social' => $lead->socialProfile(),
+                // То же для MAX в прежнем виде: по chatId бот может написать человеку
+                'max' => $lead->social_network !== SocialNetwork::Max ? null : [
                     'userId' => $lead->max_user_id,
                     'chatId' => $lead->max_chat_id,
                     'name' => $lead->max_name,

@@ -128,7 +128,11 @@ Route::prefix('api')->group(function () {
     Route::get('/images/{image}', [ImageController::class, 'show'])->name('images.show');
 
     // Мини-приложение MAX: форма по умолчанию для кнопки бота.
-    Route::get('/public/max-bots/{maxBot:username}', PublicMaxBotController::class)
+    Route::get('/public/bots/{platform}/{username}', PublicMaxBotController::class)
+        ->whereIn('platform', ['max', 'telegram'])
+        ->middleware('throttle:120,1')
+        ->name('public.bots.show');
+    Route::get('/public/max-bots/{username}', PublicMaxBotController::class)
         ->middleware('throttle:120,1')
         ->name('public.max-bots.show');
 

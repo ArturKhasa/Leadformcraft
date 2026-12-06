@@ -6,23 +6,22 @@ import { initAnalytics, trackLead } from '../lib/analytics';
 import AppLogo from '../components/AppLogo.vue';
 import FormRenderer from '../components/form/FormRenderer.vue';
 import { blockMeta } from '../lib/constants';
-import { loadMaxBridge, maxInitData, maxStartFormId, maxStartUtm, requestMaxPhone } from '../lib/max';
+import { miniApp } from '../lib/miniApp';
 import { visitMeta, visitorId } from '../lib/visitor';
 
 const route = useRoute();
 const visitor = visitorId();
 
-// В мини-приложении MAX сервер узнаёт посетителя по подписанным данным запуска.
-const maxBot = route.name === 'max-app' ? route.params.bot : null;
-const initData = maxBot ? maxInitData() : null;
-const request = initData ? { params: { maxBot }, headers: { 'X-Max-Init-Data': initData } } : {};
+// В мини-приложении соцсети сервер узнаёт посетителя по подписанным данным запуска.
+const app = miniApp(route);
+const request = app?.request ?? {};
 
 let base = `/public/forms/${route.params.id}`;
 const meta = visitMeta();
 
 // В мини-приложении метки приходят не из адреса страницы, а из параметра запуска.
-if (maxBot) {
-    Object.assign(meta.utm, maxStartUtm());
+if (app) {
+    Object.assign(meta.utm, app.utm);
 }
 
 const form = ref(null);
@@ -38,9 +37,9 @@ let draftTimer = null;
 
 onMounted(async () => {
     try {
-        if (maxBot) {
-            loadMaxBridge();
-            base = `/public/forms/${await maxFormId()}`;
+        if (app) {
+            app.start();
+            base = `/public/forms/${await appFormId()}`;
         }
 
         const { data } = await api.get(base, { ...request, params: { ...request.params, visitorId: visitor } });
@@ -48,6 +47,7 @@ onMounted(async () => {
         screen.value = data.alreadySubmitted ? 'already' : 'form';
         document.title = form.value.title || form.value.companyTitle || document.title;
         prefill(data.prefill);
+        app?.profile?.().then(prefill);
         initAnalytics(form.value);
         api.post(`${base}/views`, { visitorId: visitor }, request).catch(() => {});
     } catch {
@@ -56,23 +56,22 @@ onMounted(async () => {
 });
 
 /** Форма из ссылки ?startapp=<id>, иначе — форма по умолчанию, выбранная владельцем для кнопки бота. */
-async function maxFormId() {
-    const fromLink = maxStartFormId();
-
-    if (fromLink) {
-        return fromLink;
+async function appFormId() {
+    if (app.formId) {
+        return app.formId;
+    }
+    if (!app.defaultFormUrl) {
+        throw new Error('В ссылке нет формы');
     }
 
-    const { data } = await api.get(`/public/max-bots/${encodeURIComponent(maxBot)}`);
-
-    return data.defaultFormId;
+    return (await api.get(app.defaultFormUrl)).data.defaultFormId;
 }
 
 onBeforeUnmount(() => clearTimeout(draftTimer));
 
 /**
  * Контактные поля можно заранее заполнить параметрами ссылки: ?firstName=…&phone=…
- * В MAX имя и фамилия приходят из профиля (profile), параметры ссылки важнее.
+ * В мини-приложении имя и фамилия приходят из профиля соцсети (profile); параметры ссылки и уже введённое важнее.
  */
 function prefill(profile) {
     const params = new URLSearchParams(location.search);
@@ -80,7 +79,7 @@ function prefill(profile) {
     for (const block of form.value.blocks) {
         const param = blockMeta(block.type)?.param;
         const value = param && (params.get(param) || profile?.[param]);
-        if (value) {
+        if (value && !values[block.id]) {
             values[block.id] = String(value).slice(0, 255);
         }
     }
@@ -152,7 +151,8 @@ function mapErrors(source) {
             :screen="screen"
             :submitting="submitting"
             :message="message"
-            :request-phone="initData ? requestMaxPhone : null"
+            :request-phone="app?.requestPhone"
+            :request-email="app?.requestEmail"
             @change="onChange"
             @submit="onSubmit"
         />

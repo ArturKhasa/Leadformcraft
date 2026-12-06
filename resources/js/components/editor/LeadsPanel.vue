@@ -16,6 +16,8 @@ const STATUSES = [
     { code: 'opened', label: 'Открыли и ушли' },
 ];
 
+const NETWORKS = { max: 'MAX', telegram: 'Telegram', vk: 'ВКонтакте', ok: 'Одноклассники' };
+
 /** Подпись и цвет состояния заявки. */
 function statusBadge(lead) {
     if (lead.status === 'completed') {
@@ -31,7 +33,7 @@ function stopText(lead) {
         return '';
     }
     if (!lead.started) {
-        return 'Открыл форму в MAX и ничего не ввёл.';
+        return `Открыл форму в ${NETWORKS[lead.social?.network] ?? 'мини-приложении'} и ничего не ввёл.`;
     }
 
     return lead.stoppedAt ? `Остановился на поле «${lead.stoppedAt.label}».` : 'Заполнил все поля, но не отправил.';
@@ -168,7 +170,7 @@ function utmText(lead) {
         <p class="text-sm text-neutral-500" role="status">{{ loading ? 'Загрузка…' : `Найдено заявок: ${total}` }}</p>
 
         <div v-if="!loading && !leads.length" class="card p-10 text-center text-neutral-600">
-            {{ filters.status === 'opened' ? 'Здесь появятся те, кто открыл форму в чат-боте MAX и ничего не ввёл.' : 'Заявок пока нет.' }}
+            {{ filters.status === 'opened' ? 'Здесь появятся те, кто открыл форму в мини-приложении соцсети и ничего не ввёл.' : 'Заявок пока нет.' }}
         </div>
 
         <ul class="flex flex-col gap-3">
@@ -179,9 +181,18 @@ function utmText(lead) {
                     <span class="font-medium text-neutral-900">{{ lead.isLocked ? 'Контакты скрыты' : lead.name || 'Без имени' }}</span>
                     <a v-if="lead.phone" :href="`tel:${lead.phone}`" class="text-sm text-brand-700 underline">{{ lead.phone }}</a>
                     <a v-if="lead.email" :href="`mailto:${lead.email}`" class="text-sm text-brand-700 underline">{{ lead.email }}</a>
-                    <span v-if="lead.max" class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800" :title="`ID пользователя MAX: ${lead.max.userId}`">
-                        MAX<template v-if="lead.max.name">: {{ lead.max.name }}</template>
-                    </span>
+                    <component
+                        :is="lead.social.profileUrl ? 'a' : 'span'"
+                        v-if="lead.social"
+                        :href="lead.social.profileUrl"
+                        target="_blank"
+                        rel="noopener"
+                        class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800"
+                        :class="lead.social.profileUrl ? 'underline' : ''"
+                        :title="`ID пользователя: ${lead.social.userId}`"
+                    >
+                        {{ NETWORKS[lead.social.network] ?? lead.social.network }}<template v-if="lead.social.name">: {{ lead.social.name }}</template>
+                    </component>
                     <span class="ml-auto text-sm text-neutral-500">{{ formatDateTime(lead.completedAt ?? lead.createdAt) }}</span>
                     <button type="button" class="btn btn-danger px-2" :aria-label="`Удалить заявку ${lead.name || ''}`" @click="remove(lead)">✕</button>
                 </div>

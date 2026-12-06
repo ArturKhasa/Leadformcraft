@@ -13,7 +13,7 @@ const leaving = ref(false);
 
 const sections = computed(() => [
     { to: { name: 'home' }, label: 'Формы' },
-    { to: { name: 'max-bots' }, label: 'Чат-боты MAX' },
+    { to: { name: 'max-bots' }, label: 'Чат-боты' },
     ...(isAdmin.value
         ? [
               { to: { name: 'integrations' }, label: 'Интеграции' },
@@ -44,7 +44,7 @@ async function onLogout() {
                         v-for="item in sections"
                         :key="item.label"
                         :to="item.to"
-                        class="rounded-md px-3 py-1.5 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                        class="whitespace-nowrap rounded-md px-3 py-1.5 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
                         exact-active-class="bg-brand-50 text-brand-700 hover:bg-brand-50 hover:text-brand-700"
                     >
                         {{ item.label }}

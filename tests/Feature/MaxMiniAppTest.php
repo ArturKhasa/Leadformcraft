@@ -11,7 +11,7 @@ use App\Models\Lead;
 use App\Models\MaxBot;
 use App\Models\User;
 use App\Support\Max\MaxInitData;
-use App\Support\Max\MaxLaunchResolver;
+use App\Support\Social\LaunchResolver;
 use App\Support\WebhookPayload;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -74,7 +74,7 @@ class MaxMiniAppTest extends TestCase
      */
     private function maxHeaders(string $initData): array
     {
-        return [MaxLaunchResolver::HEADER => $initData];
+        return [LaunchResolver::MAX_HEADER => $initData];
     }
 
     public function test_signature_is_verified_as_documented_by_max(): void
@@ -476,10 +476,10 @@ class MaxMiniAppTest extends TestCase
 
         // Человек оставлял номер в другой форме того же пространства (даже не отправив её).
         $other = Form::factory()->for($form->user)->create();
-        Lead::factory()->for($other)->draft()->create(['max_user_id' => 7827816, 'phone' => '+79990000001', 'updated_at' => now()->subDay()]);
-        Lead::factory()->for($other)->create(['max_user_id' => 7827816, 'phone' => '+79991234567']);
+        Lead::factory()->for($other)->draft()->create(['social_network' => 'max', 'max_user_id' => 7827816, 'phone' => '+79990000001', 'updated_at' => now()->subDay()]);
+        Lead::factory()->for($other)->create(['social_network' => 'max', 'max_user_id' => 7827816, 'phone' => '+79991234567']);
         // Чужие заявки не подходят: другой пользователь MAX и заявка без аккаунта MAX.
-        Lead::factory()->for($form)->create(['max_user_id' => 111, 'phone' => '+70000000111']);
+        Lead::factory()->for($form)->create(['social_network' => 'max', 'max_user_id' => 111, 'phone' => '+70000000111']);
         Lead::factory()->for($form)->create(['max_user_id' => null, 'phone' => '+70000000222']);
 
         $this->getJson($url, $headers)->assertOk()->assertJsonPath('prefill.phone', '+79991234567');
@@ -493,7 +493,7 @@ class MaxMiniAppTest extends TestCase
     {
         [$ownerForm, $bot] = $this->formWithBot();
         $bot->forceFill(['is_shared' => true])->save();
-        Lead::factory()->for($ownerForm)->create(['max_user_id' => 7827816, 'phone' => '+79991234567']);
+        Lead::factory()->for($ownerForm)->create(['social_network' => 'max', 'max_user_id' => 7827816, 'phone' => '+79991234567']);
 
         // Форма другого пространства открыта тем же человеком в общем боте.
         $strangerForm = Form::factory()->create();

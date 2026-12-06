@@ -10,6 +10,13 @@ const canManage = ref(false);
 const loading = ref(true);
 const message = ref('');
 
+const PLATFORMS = [
+    { code: 'max', label: 'MAX' },
+    { code: 'telegram', label: 'Telegram' },
+];
+const platformLabel = (code) => PLATFORMS.find((item) => item.code === code)?.label ?? code;
+
+const platform = ref('max');
 const token = ref('');
 const tokenError = ref('');
 const adding = ref(false);
@@ -37,7 +44,7 @@ async function addBot() {
     tokenError.value = '';
 
     try {
-        const { data } = await api.post('/max-bots', { token: token.value.trim() });
+        const { data } = await api.post('/max-bots', { token: token.value.trim(), platform: platform.value });
         bots.value = [...bots.value.filter((bot) => bot.id !== data.data.id), data.data];
         token.value = '';
     } catch (error) {
@@ -59,7 +66,7 @@ async function setDefaultForm(bot, formId) {
 }
 
 async function remove(bot) {
-    if (!confirm(`Отключить бота «${bot.name}»? Ссылки на формы в этом боте перестанут подставлять имя и сохранять профиль MAX.`)) {
+    if (!confirm(`Отключить бота «${bot.name}»? Ссылки на формы в этом боте перестанут подставлять имя и сохранять профиль человека.`)) {
         return;
     }
 
@@ -84,11 +91,11 @@ async function copy(key, text) {
 
 <template>
     <AppLayout>
-        <h1 class="text-3xl font-extrabold tracking-tight text-neutral-950">Чат-боты MAX</h1>
+        <h1 class="text-3xl font-extrabold tracking-tight text-neutral-950">Чат-боты</h1>
         <p class="mt-2 max-w-2xl text-neutral-600">
-            Формы открываются внутри MAX: имя подставляется из профиля, в заявке видно, кто её оставил. Можно сразу пользоваться общим ботом
-            сервиса или подключить своего — тогда форма откроется под вашим названием, а ваш бот сможет написать человеку. Своих ботов
-            подключает админ, ссылки на формы в них берут все участники.
+            Формы открываются внутри MAX и Telegram, в мини-приложении чат-бота: имя подставляется из профиля, в заявке видно, кто её оставил.
+            Подключите своего бота — форма откроется под вашим названием, а ваш бот сможет написать человеку. Если у сервиса есть общий бот, им
+            можно пользоваться сразу. Своих ботов подключает админ, ссылки на формы в них берут все участники.
         </p>
 
         <p v-if="message" role="alert" class="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ message }}</p>
@@ -97,8 +104,21 @@ async function copy(key, text) {
             <div class="flex flex-col gap-6">
                 <form v-if="canManage" class="card flex flex-col gap-3 p-5" novalidate @submit.prevent="addBot">
                     <h2 class="text-base font-semibold text-neutral-900">Подключить своего бота</h2>
+                    <div class="flex self-start rounded-md border border-neutral-300 bg-white p-0.5 text-sm" role="group" aria-label="Мессенджер">
+                        <button
+                            v-for="item in PLATFORMS"
+                            :key="item.code"
+                            type="button"
+                            :aria-pressed="platform === item.code"
+                            class="rounded px-3 py-1.5"
+                            :class="platform === item.code ? 'bg-brand-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
+                            @click="((platform = item.code), (tokenError = ''))"
+                        >
+                            {{ item.label }}
+                        </button>
+                    </div>
                     <div>
-                        <label for="max-bot-token" class="label">Токен доступа</label>
+                        <label for="max-bot-token" class="label">{{ platform === 'telegram' ? 'Токен бота из @BotFather' : 'Токен доступа' }}</label>
                         <div class="flex gap-2">
                             <input
                                 id="max-bot-token"
@@ -118,7 +138,7 @@ async function copy(key, text) {
                         </div>
                         <p v-if="tokenError" role="alert" class="mt-1 text-sm text-red-600">{{ tokenError }}</p>
                         <p id="max-bot-token-hint" class="mt-1 text-xs text-neutral-500">
-                            Токен хранится в зашифрованном виде и нужен только для проверки, что форму открыл настоящий пользователь MAX.
+                            Токен хранится в зашифрованном виде и нужен только для проверки, что форму открыл настоящий пользователь мессенджера.
                         </p>
                     </div>
                 </form>
@@ -133,7 +153,8 @@ async function copy(key, text) {
                     <li v-for="bot in bots" :key="bot.id" class="card flex flex-col gap-4 p-5">
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <h2 class="font-semibold text-neutral-900">{{ bot.name }}</h2>
-                            <a :href="`https://max.ru/${bot.username}`" target="_blank" rel="noopener" class="text-sm text-brand-700 underline">@{{ bot.username }}</a>
+                            <span class="rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-700">{{ platformLabel(bot.platform) }}</span>
+                            <a :href="bot.link" target="_blank" rel="noopener" class="text-sm text-brand-700 underline">@{{ bot.username }}</a>
                             <span v-if="bot.shared" class="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800">Общий бот сервиса</span>
                             <button v-if="bot.canManage" type="button" class="btn btn-danger ml-auto" @click="remove(bot)">Отключить</button>
                         </div>
@@ -146,7 +167,10 @@ async function copy(key, text) {
                                     {{ copied === bot.id ? 'Скопировано' : 'Копировать' }}
                                 </button>
                             </div>
-                            <p class="mt-1 text-xs text-neutral-500">Вставьте её в настройках бота на платформе MAX, в поле «Мини-приложение».</p>
+                            <p class="mt-1 text-xs text-neutral-500">
+                                <template v-if="bot.platform === 'telegram'">Вставьте её в @BotFather: бот → Bot Settings → Configure Mini App.</template>
+                                <template v-else>Вставьте её в настройках бота на платформе MAX, в поле «Мини-приложение».</template>
+                            </p>
                         </div>
 
                         <div v-if="bot.canManage">
@@ -165,11 +189,11 @@ async function copy(key, text) {
                             </p>
                         </div>
                         <p v-if="bot.shared && !bot.canManage" class="text-sm text-neutral-600">
-                            Готов к работе, подключать ничего не нужно. Форма откроется в MAX под названием «{{ bot.name }}», имя подставится из профиля,
-                            в заявке сохранится профиль MAX. Писать людям от имени этого бота нельзя — для этого подключите своего.
+                            Готов к работе, подключать ничего не нужно. Форма откроется в {{ platformLabel(bot.platform) }} под названием «{{ bot.name }}», имя подставится
+                            из профиля, в заявке сохранится профиль человека. Писать людям от имени этого бота нельзя — для этого подключите своего.
                         </p>
                         <p v-if="!bot.canManage" class="text-sm text-neutral-600">
-                            Чтобы открыть свою форму в этом боте, возьмите ссылку на вкладке «Поделиться» → «Мини-приложение MAX» у нужной формы.
+                            Чтобы открыть свою форму в этом боте, возьмите ссылку на вкладке «Поделиться» → «{{ platformLabel(bot.platform) }}» у нужной формы.
                         </p>
                     </li>
                 </ul>
@@ -177,7 +201,21 @@ async function copy(key, text) {
 
             <aside v-if="canManage" class="card p-5 text-sm text-neutral-700" aria-labelledby="max-howto-title">
                 <h2 id="max-howto-title" class="text-base font-semibold text-neutral-900">Как подключить</h2>
-                <ol class="mt-3 flex list-decimal flex-col gap-3 pl-5">
+                <ol v-if="platform === 'telegram'" class="mt-3 flex list-decimal flex-col gap-3 pl-5">
+                    <li>
+                        Откройте в Telegram
+                        <a href="https://t.me/BotFather" target="_blank" rel="noopener" class="text-brand-700 underline">@BotFather</a>
+                        и создайте бота командой /newbot — или выберите готового в /mybots.
+                    </li>
+                    <li>Скопируйте токен бота (API Token) и вставьте его в поле «Подключить своего бота».</li>
+                    <li>
+                        Скопируйте здесь «Ссылку мини-приложения». В @BotFather: /mybots → ваш бот → Bot Settings → Configure Mini App → Enable Mini
+                        App — и отправьте эту ссылку.
+                    </li>
+                    <li>Выберите форму по умолчанию.</li>
+                    <li>Откройте форму → «Поделиться» → «Telegram» и скопируйте ссылку.</li>
+                </ol>
+                <ol v-else class="mt-3 flex list-decimal flex-col gap-3 pl-5">
                     <li>
                         Создайте чат-бота в MAX и откройте
                         <a href="https://business.max.ru/self" target="_blank" rel="noopener" class="text-brand-700 underline">платформу MAX для бизнеса</a>:
@@ -189,10 +227,10 @@ async function copy(key, text) {
                         Нажмите «Сохранить».
                     </li>
                     <li>Выберите форму по умолчанию.</li>
-                    <li>Откройте форму → «Поделиться» → «Мини-приложение MAX» и скопируйте ссылку.</li>
+                    <li>Откройте форму → «Поделиться» → «MAX» и скопируйте ссылку.</li>
                 </ol>
                 <p class="mt-4 rounded-md bg-neutral-50 p-3 text-neutral-600">
-                    Проверка: перейдите по ссылке в MAX. Если в форме уже стоит ваше имя из профиля — всё подключено.
+                    Проверка: перейдите по ссылке в мессенджере. Если в форме уже стоит ваше имя из профиля — всё подключено.
                 </p>
             </aside>
         </div>

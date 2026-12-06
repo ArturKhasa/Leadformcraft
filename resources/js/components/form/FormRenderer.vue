@@ -12,8 +12,9 @@ const props = defineProps({
     screen: { type: String, default: 'form' },
     submitting: { type: Boolean, default: false },
     message: { type: String, default: '' },
-    // Запрос номера у мессенджера (в MAX): вызывается, когда человек нажимает на пустое поле телефона.
+    // Запрос номера и почты у соцсети (в мини-приложении): вызывается, когда человек нажимает на пустое поле.
     requestPhone: { type: Function, default: null },
+    requestEmail: { type: Function, default: null },
 });
 
 const privacy = defineModel('privacy', { type: Boolean, default: false });
@@ -49,24 +50,26 @@ watch(
     { immediate: true, deep: true },
 );
 
-// Номер у мессенджера спрашиваем один раз: после отказа человек спокойно вводит его сам.
-let phoneAsked = false;
+// Контакт у соцсети спрашиваем один раз: после отказа человек спокойно вводит его сам.
+const asked = new Set();
 
 async function onFieldFocus(block, event) {
-    if (block.type !== 'InputPhone' || !props.requestPhone || phoneAsked || props.values[block.id]) {
+    const request = { InputPhone: props.requestPhone, InputEmail: props.requestEmail }[block.type];
+
+    if (!request || asked.has(block.type) || props.values[block.id]) {
         return;
     }
 
-    phoneAsked = true;
+    asked.add(block.type);
 
     // Убираем фокус, чтобы клавиатура не перекрывала окно мессенджера.
     const input = event.target;
     input.blur();
 
-    const phone = await props.requestPhone();
+    const contact = await request();
 
-    if (phone && !props.values[block.id]) {
-        props.values[block.id] = phone;
+    if (contact && !props.values[block.id]) {
+        props.values[block.id] = contact;
         emit('change');
     } else {
         // Отказ или номер недоступен: возвращаем человека в поле для ручного ввода.

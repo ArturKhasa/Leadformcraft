@@ -7,16 +7,19 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('max:share-bot {username : Ник подключённого бота без @} {--revoke : Снова сделать бота доступным только своему пространству}')]
-#[Description('Делает подключённого бота MAX общим: в нём смогут открываться формы всех пространств')]
+#[Signature('max:share-bot {username : Ник подключённого бота без @} {--platform=max : Мессенджер бота: max или telegram} {--revoke : Снова сделать бота доступным только своему пространству}')]
+#[Description('Делает подключённого бота MAX или Telegram общим: в нём смогут открываться формы всех пространств')]
 class ShareMaxBot extends Command
 {
     public function handle(): int
     {
-        $bot = MaxBot::query()->where('username', ltrim((string) $this->argument('username'), '@'))->first();
+        $bot = MaxBot::query()
+            ->where('platform', $this->option('platform'))
+            ->where('username', ltrim((string) $this->argument('username'), '@'))
+            ->first();
 
         if ($bot === null) {
-            $this->error('Бот с таким ником не подключён. Сначала добавьте его в разделе «Чат-боты MAX».');
+            $this->error('Бот с таким ником не подключён. Сначала добавьте его в разделе «Чат-боты».');
 
             return self::FAILURE;
         }

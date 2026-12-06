@@ -2,9 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\SocialNetwork;
 use App\Models\Form;
 use App\Support\LeadAnswers;
-use App\Support\Max\MaxLaunchResolver;
+use App\Support\Social\LaunchResolver;
 use App\Support\UserAgent;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -35,7 +36,7 @@ class PublicLeadRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'visitorId' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', 'not_regex:/^max_/i'],
+            'visitorId' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', 'not_regex:'.SocialNetwork::reservedVisitorPattern()],
             'meta' => ['nullable', 'array'],
             'meta.pageUrl' => ['nullable', 'string', 'max:2048'],
             'meta.referrer' => ['nullable', 'string', 'max:2048'],
@@ -84,16 +85,14 @@ class PublicLeadRequest extends FormRequest
         $contacts = LeadAnswers::contacts($answers);
         $meta = $this->validated('meta') ?? [];
         $referrer = $meta['referrer'] ?? null;
-        [$maxBot, $maxLaunch] = app(MaxLaunchResolver::class)->resolve($this, $this->form()) ?? [null, null];
+        $launch = app(LaunchResolver::class)->resolve($this, $this->form());
 
         return [
-            // В MAX посетителя определяет его аккаунт, а не браузер
-            'visitor_id' => $maxLaunch?->visitorId() ?? $this->validated('visitorId'),
-            'max_bot_id' => $maxBot?->id,
-            'max_user_id' => $maxLaunch?->userId,
-            'max_chat_id' => $maxLaunch?->chatId,
-            'max_name' => $maxLaunch?->fullName(),
-            'max_username' => $maxLaunch?->username,
+            // В мини-приложении посетителя определяет его аккаунт в соцсети, а не браузер
+            'visitor_id' => $launch?->visitorId() ?? $this->validated('visitorId'),
+            ...($launch?->leadAttributes() ?? [
+                'social_network' => null, 'max_bot_id' => null, 'max_user_id' => null, 'max_chat_id' => null, 'max_name' => null, 'max_username' => null,
+            ]),
             'answers' => $answers,
             'started' => true,
             'name' => trim(implode(' ', array_filter([
@@ -101,7 +100,7 @@ class PublicLeadRequest extends FormRequest
             ]))) ?: null,
             'phone' => $contacts['phone'] ?? null,
             'email' => isset($contacts['email']) ? mb_strtolower($contacts['email']) : null,
-            'source' => ($meta['source'] ?? null) ?: ($maxLaunch ? 'max' : (parse_url((string) $referrer, PHP_URL_HOST) ?: 'direct')),
+            'source' => ($meta['source'] ?? null) ?: ($launch?->network->value ?? (parse_url((string) $referrer, PHP_URL_HOST) ?: 'direct')),
             'utm_source' => $meta['utm']['source'] ?? null,
             'utm_medium' => $meta['utm']['medium'] ?? null,
             'utm_campaign' => $meta['utm']['campaign'] ?? null,

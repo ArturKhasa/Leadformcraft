@@ -30,6 +30,20 @@ const router = createRouter({
             meta: { public: true },
         },
         {
+            // Мини-приложение Telegram: адрес для настроек бота в BotFather
+            path: '/tg/:bot',
+            name: 'tg-app',
+            component: () => import('./pages/PublicForm.vue'),
+            meta: { public: true },
+        },
+        {
+            // Мини-приложение VK сервиса (оно же в Одноклассниках): форма приходит во фрагменте адреса
+            path: '/vk',
+            name: 'vk-app',
+            component: () => import('./pages/PublicForm.vue'),
+            meta: { public: true },
+        },
+        {
             // Первый шаг после регистрации: назвать пространство
             path: '/workspace/new',
             name: 'workspace-setup',

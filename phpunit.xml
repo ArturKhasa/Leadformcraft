@@ -35,6 +35,9 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="YOOKASSA_SHOP_ID" value=""/>
+        <env name="VK_APP_ID" value=""/>
+        <env name="VK_APP_SECRET" value=""/>
+        <env name="VK_OK_APP_ID" value=""/>
         <env name="YOOKASSA_SECRET_KEY" value=""/>
     </php>
 </phpunit>
