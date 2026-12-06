@@ -1,10 +1,16 @@
 @php
     $appUrl = rtrim(config('app.url'), '/');
     $registerUrl = $appUrl.'/register';
-    $title = 'Лид-формы в MAX и на сайте — конструктор LeadFormCraft';
-    $description = 'Конструктор лид-форм в MAX: собирайте заявки через формы в мини-приложении мессенджера, по ссылке и на сайте. Автозаполнение контактов, упущенные лиды, аналитика по шагам и передача заявок в CRM.';
+    // Площадки на лендинге повторяют то, что доступно в сервисе: мини-приложение VK и OK включается настройками.
+    $hasVk = filled(config('services.vk.secret')) && filled(config('services.vk.app_id'));
+    $hasOk = $hasVk && filled(config('services.vk.ok_app_id'));
+    $platforms = array_values(array_filter(['MAX', $hasVk ? 'ВКонтакте' : null, 'Telegram', $hasOk ? 'Одноклассниках' : null]));
+    $platformList = implode(', ', array_slice($platforms, 0, -1)).' и '.end($platforms);
+    $title = 'Лид-формы в '.$platformList.' — конструктор LeadFormCraft';
+    $description = 'Конструктор лид-форм в '.$platformList.': форма открывается в мини-приложении, контакты подставляются из профиля. Упущенные лиды, аналитика, UTM-метки и передача заявок в CRM.';
     $faq = [
-        ['Нужен ли свой чат-бот, чтобы открыть форму в MAX?', 'Нет. Форму можно сразу открыть через общего бота сервиса. Свой чат-бот подключают, когда хотят, чтобы мини-приложение открывалось под названием компании.'],
+        ['Где можно разместить лид-форму?', 'В мини-приложениях '.$platformList.', по прямой ссылке и на сайте. Форма одна — заявки из всех источников попадают в общий список.'],
+        ['Нужен ли свой чат-бот, чтобы открыть форму в MAX или Telegram?', 'В MAX форму можно сразу открыть через общего бота сервиса. Свой чат-бот в MAX или Telegram подключают, чтобы мини-приложение открывалось под названием компании, а бот мог написать клиенту.'],
         ['Как разместить форму на сайте?', 'Скопируйте готовый код для вставки и добавьте его на страницу — форма появится на сайте. Либо просто поставьте прямую ссылку на форму на кнопку или в меню.'],
         ['Как заявки попадают в CRM?', 'Через вебхук: сервис отправляет данные заявки на адрес вашей CRM или сервиса автоматизации сразу после отправки формы. Результат каждой отправки виден в журнале доставки.'],
         ['Что такое упущенный лид?', 'Это заявка человека, который открыл форму и начал её заполнять, но не отправил. Введённые данные сохраняются, и если он успел указать телефон или email, с ним можно связаться.'],
@@ -53,17 +59,122 @@
 <x-landing.layout :title="$title" :description="$description" :canonical="route('landing')" :structured-data="$structuredData">
     <section class="flex flex-col items-start gap-10 py-12 md:py-20">
         <h1 class="text-[clamp(2.5rem,1.6rem+4.4vw,4.75rem)] leading-none font-extrabold tracking-tight text-balance text-neutral-950">
-            Лид-формы в&nbsp;MAX и&nbsp;на&nbsp;сайте:<br>
-            заявки, которые не&nbsp;теряются
+            Лид-формы в&nbsp;{{ $platformList }}
         </h1>
         <p class="max-w-3xl text-[clamp(1.1rem,1rem+0.6vw,1.5rem)] leading-snug font-medium text-neutral-700">
-            Соберите лид-форму в конструкторе, откройте её клиентам в мини-приложении MAX или на сайте и получайте заявки сразу в свою CRM.
+            Находите клиентов там, где они уже есть, и не теряйте ни одной заявки: форма открывается прямо в соцсети или мессенджере, а заявки сразу уходят в вашу CRM.
         </p>
         <x-landing.cta :href="$registerUrl">Перейти в конструктор</x-landing.cta>
     </section>
 
-    <x-landing.feature title="Форма под вашу задачу — за несколько минут">
-        <p>Добавляйте вопросы с вариантами ответов и картинками, запрашивайте имя, телефон, email, город и дату рождения. Каждое поле можно сделать обязательным.</p>
+    @if ($hasVk)
+        <x-landing.feature title="Заявки из сообщества ВКонтакте — без рекламного бюджета">
+            <p>В сообщество каждый день заходят люди, которым уже интересно ваше предложение. Лид-форма превращает таких посетителей в заявки — без затрат на рекламу.</p>
+            <p>Поставьте ссылку на форму в кнопку действия, меню сообщества, пост или сообщение. Форма откроется внутри ВКонтакте, не уводя человека в браузер.</p>
+
+            <x-slot:picture>
+                <x-landing.phone label="Сообщество ВКонтакте: кнопка действия «Записаться» и пункт меню «Оставить заявку» ведут на форму">
+                    <div class="flex items-center gap-3 border-b border-neutral-200 px-4 py-3">
+                        <span class="flex size-10 items-center justify-center rounded-full bg-brand-100 text-lg">🎾</span>
+                        <span class="flex flex-col">
+                            <span class="text-sm font-semibold">Теннисный клуб «Сет»</span>
+                            <span class="text-[0.65rem] text-neutral-500">Вы подписаны · 13,8 тыс. подписчиков</span>
+                        </span>
+                    </div>
+                    <div class="flex flex-col gap-3 bg-neutral-50 px-3 py-3">
+                        <div class="flex flex-col gap-2 rounded-xl border-2 border-brand-500 bg-white p-3">
+                            <span class="text-xs font-semibold text-brand-700">Кнопка действия</span>
+                            <span class="rounded-lg bg-brand-600 py-2.5 text-center text-sm font-medium text-white">Записаться</span>
+                        </div>
+                        <div class="flex flex-col gap-2 rounded-xl border-2 border-brand-500 bg-white p-3">
+                            <span class="text-xs font-semibold text-brand-700">Меню сообщества</span>
+                            <div class="grid grid-cols-3 gap-2 text-center text-[0.6rem] leading-tight">
+                                @foreach (['Оставить заявку', 'Расписание', 'О клубе'] as $menuItem)
+                                    <span class="flex flex-col gap-1">
+                                        <span class="aspect-square rounded-lg bg-linear-to-b from-brand-50 to-brand-200"></span>
+                                        {{ $menuItem }}
+                                    </span>
+                                @endforeach
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-2 rounded-xl border-2 border-brand-500 bg-white p-3">
+                            <span class="text-xs font-semibold text-brand-700">Пост</span>
+                            <span class="text-xs text-neutral-700">Первая тренировка — в подарок. <span class="text-brand-700">Записаться →</span></span>
+                        </div>
+                    </div>
+                </x-landing.phone>
+            </x-slot:picture>
+        </x-landing.feature>
+
+        <x-landing.feature title="Формы для VK Рекламы и VK AdBlogger">
+            <p>Ту же ссылку можно использовать в объявлениях VK Рекламы и в посевах через VK AdBlogger: человек нажимает на объявление и сразу попадает в форму.</p>
+            <p>UTM-метки подставляются автоматически и сохраняются в каждой заявке — видно, какая кампания и какое объявление привели клиента.</p>
+
+            <x-slot:picture>
+                <x-landing.phone label="Рекламный пост в ленте ВКонтакте с кнопкой «Оставить заявку»">
+                    <div class="flex flex-col gap-3 bg-neutral-50 px-3 py-3">
+                        <div class="h-10 rounded-xl bg-white"></div>
+                        <div class="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm">
+                            <div class="flex items-center gap-2">
+                                <span class="flex size-8 items-center justify-center rounded-full bg-brand-100 text-sm">🎾</span>
+                                <span class="flex flex-col">
+                                    <span class="text-xs font-semibold">Теннисный клуб «Сет»</span>
+                                    <span class="text-[0.6rem] text-neutral-500">Реклама</span>
+                                </span>
+                            </div>
+                            <span class="text-xs text-neutral-700">Именинникам дарим час игры! Оставьте заявку — подберём удобное время.</span>
+                            <span class="h-32 rounded-lg" style="background: {{ $formGradient }}"></span>
+                            <span class="rounded-lg bg-brand-600 py-2.5 text-center text-sm font-medium text-white">Оставить заявку</span>
+                        </div>
+                        <div class="h-16 rounded-xl bg-white"></div>
+                    </div>
+                </x-landing.phone>
+            </x-slot:picture>
+        </x-landing.feature>
+    @endif
+
+    <x-landing.feature title="В MAX и Telegram форма открывается в чат-боте">
+        <p>Клиенту не нужно уходить из мессенджера: форма запускается как мини-приложение чат-бота. Имя подставляется из профиля, а номер телефона передаётся одним нажатием — без ручного ввода.</p>
+        <p>Подключите своего чат-бота, чтобы форма открывалась под вашим названием, а бот мог написать клиенту. В MAX можно начать и с общего бота сервиса — он уже готов к работе.</p>
+
+        <x-slot:picture>
+            <x-landing.phone label="Форма в мини-приложении чат-бота: мессенджер предлагает поделиться номером телефона">
+                <div class="flex items-center gap-2 border-b border-neutral-200 px-4 py-2 text-xs">
+                    <span class="text-brand-600">Закрыть</span>
+                    <span class="grow text-center font-semibold">Теннисный клуб «Сет»</span>
+                    <span class="text-neutral-400">•••</span>
+                </div>
+                <div class="flex flex-col gap-3 px-4 pt-4">
+                    <p class="text-base leading-tight font-semibold">Первая тренировка — в подарок</p>
+                    <span class="rounded-xl border border-neutral-300 px-3 py-2.5 text-xs">Дмитрий</span>
+                    <span class="rounded-xl border border-brand-600 px-3 py-2.5 text-xs text-neutral-400 ring-2 ring-brand-600/20">Телефон</span>
+                </div>
+                <div class="mt-auto flex flex-col gap-3 rounded-t-3xl bg-neutral-100 px-4 pt-5 pb-6 text-center">
+                    <p class="text-sm font-semibold">Поделиться номером телефона?</p>
+                    <p class="text-xs text-neutral-600">Бот получит ваш номер и подставит его в форму.</p>
+                    <span class="rounded-xl bg-brand-600 py-3 text-sm font-medium text-white">Поделиться</span>
+                    <span class="text-xs font-medium text-neutral-500">Не сейчас</span>
+                </div>
+            </x-landing.phone>
+        </x-slot:picture>
+    </x-landing.feature>
+
+    <x-landing.feature title="Одна форма — для всех площадок">
+        <p>Не нужно заводить отдельный сервис под каждую соцсеть и мессенджер. Одна и та же форма открывается в {{ $platformList }}, по прямой ссылке и на вашем сайте — заявки отовсюду попадают в один список.</p>
+        <p>UTM-метки сохраняются в заявке на любой площадке, в том числе в мессенджерах, где обычные метки не работают.</p>
+    </x-landing.feature>
+
+    <section class="rounded-3xl bg-brand-600 px-5 py-10 text-white sm:px-10 md:px-16 md:py-16">
+        <h2 class="text-[clamp(2.5rem,1.6rem+4.4vw,4.75rem)] leading-none font-extrabold tracking-tight">Кому подходит</h2>
+        <div class="mt-8 flex max-w-3xl flex-col gap-4 text-[clamp(1.1rem,1rem+0.6vw,1.5rem)] leading-snug font-medium">
+            <p>Автосалонам, фитнес-клубам, школам и курсам, автошколам, клиникам, салонам красоты — всем, кто принимает заявки на запись, консультацию или расчёт.</p>
+            <p>А ещё маркетологам и агентствам: формы разных клиентов и проектов удобно вести в одном пространстве вместе с командой.</p>
+        </div>
+    </section>
+
+    <x-landing.feature title="Все нужные функции уже здесь">
+        <p>Настройте форму под задачу: добавляйте вопросы с вариантами ответов и картинками, запрашивайте имя, телефон, email, город и дату рождения.</p>
+        <p>Заполнять легко: имя подставляется из профиля, а телефон человек передаёт одним нажатием — вводить вручную не нужно.</p>
         <p>Обложка, аватар, цветовая тема, текст кнопки и экран «Спасибо» со ссылкой настраиваются под ваш бренд. Результат виден сразу — в предпросмотре рядом с редактором.</p>
 
         <x-slot:picture>
@@ -90,45 +201,6 @@
             </x-landing.phone>
         </x-slot:picture>
     </x-landing.feature>
-
-    <x-landing.feature title="Форма открывается прямо в MAX">
-        <p>Клиенту не нужно уходить из мессенджера: форма запускается как мини-приложение чат-бота. Имя подставляется из профиля, а номер телефона передаётся одним нажатием — без ручного ввода.</p>
-        <p>Подключите своего чат-бота, чтобы форма открывалась под вашим названием, или начните с общего бота сервиса — он уже готов к работе.</p>
-
-        <x-slot:picture>
-            <x-landing.phone label="Форма в мини-приложении MAX: мессенджер предлагает поделиться номером телефона">
-                <div class="flex items-center gap-2 border-b border-neutral-200 px-4 py-2 text-xs">
-                    <span class="text-brand-600">Закрыть</span>
-                    <span class="grow text-center font-semibold">Теннисный клуб «Сет»</span>
-                    <span class="text-neutral-400">•••</span>
-                </div>
-                <div class="flex flex-col gap-3 px-4 pt-4">
-                    <p class="text-base leading-tight font-semibold">Первая тренировка — в подарок</p>
-                    <span class="rounded-xl border border-neutral-300 px-3 py-2.5 text-xs">Дмитрий</span>
-                    <span class="rounded-xl border border-brand-600 px-3 py-2.5 text-xs text-neutral-400 ring-2 ring-brand-600/20">Телефон</span>
-                </div>
-                <div class="mt-auto flex flex-col gap-3 rounded-t-3xl bg-neutral-100 px-4 pt-5 pb-6 text-center">
-                    <p class="text-sm font-semibold">Поделиться номером телефона?</p>
-                    <p class="text-xs text-neutral-600">Бот получит ваш номер и подставит его в форму.</p>
-                    <span class="rounded-xl bg-brand-600 py-3 text-sm font-medium text-white">Поделиться</span>
-                    <span class="text-xs font-medium text-neutral-500">Не сейчас</span>
-                </div>
-            </x-landing.phone>
-        </x-slot:picture>
-    </x-landing.feature>
-
-    <x-landing.feature title="Одна форма — для мессенджера, сайта и рекламы">
-        <p>Не нужно собирать отдельную форму под каждую площадку. Делитесь прямой ссылкой, встраивайте форму на сайт готовым кодом или открывайте её в MAX.</p>
-        <p>UTM-метки из ссылки сохраняются в заявке — в том числе в MAX, где обычные метки не работают. Вы видите, какой канал и какое объявление привели клиента.</p>
-    </x-landing.feature>
-
-    <section class="rounded-3xl bg-brand-600 px-5 py-10 text-white sm:px-10 md:px-16 md:py-16">
-        <h2 class="text-[clamp(2.5rem,1.6rem+4.4vw,4.75rem)] leading-none font-extrabold tracking-tight">Кому подходит</h2>
-        <div class="mt-8 flex max-w-3xl flex-col gap-4 text-[clamp(1.1rem,1rem+0.6vw,1.5rem)] leading-snug font-medium">
-            <p>Автосалонам, фитнес-клубам, школам и курсам, автошколам, клиникам, салонам красоты — всем, кто принимает заявки на запись, консультацию или расчёт.</p>
-            <p>А ещё маркетологам и агентствам: формы разных клиентов и проектов удобно вести в одном пространстве вместе с командой.</p>
-        </div>
-    </section>
 
     <x-landing.feature title="Упущенные лиды: второй шанс вернуть клиента">
         <p>Человек открыл форму, начал заполнять и не отправил? Введённые данные не пропадают: такая заявка попадает в список со статусом «Упущена».</p>

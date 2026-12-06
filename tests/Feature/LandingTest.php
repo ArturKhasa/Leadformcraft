@@ -25,6 +25,25 @@ class LandingTest extends TestCase
             ->assertSee('href="https://app.example.test/login"', false);
     }
 
+    public function test_landing_presents_vk_and_ok_only_when_their_mini_app_is_configured(): void
+    {
+        $landingUrl = 'http://'.config('app.landing_domain').'/';
+        config(['services.vk' => ['secret' => null, 'app_id' => null, 'ok_app_id' => null]]);
+
+        $this->get($landingUrl)
+            ->assertOk()
+            ->assertSee('Лид-формы в MAX и Telegram — конструктор LeadFormCraft')
+            ->assertDontSee('ВКонтакте')
+            ->assertDontSee('Одноклассниках');
+
+        config(['services.vk' => ['secret' => 'secret', 'app_id' => '1', 'ok_app_id' => '2']]);
+
+        $this->get($landingUrl)
+            ->assertOk()
+            ->assertSee('Лид-формы в MAX, ВКонтакте, Telegram и Одноклассниках — конструктор LeadFormCraft')
+            ->assertSee('Заявки из сообщества ВКонтакте');
+    }
+
     public function test_other_landing_domain_addresses_redirect_to_the_same_address_of_the_application(): void
     {
         $this->get('http://'.config('app.landing_domain').'/f/0b0f6d4e-58a5-4a39-9a0c-2f6b8f4f0a11?utm_source=vk')
