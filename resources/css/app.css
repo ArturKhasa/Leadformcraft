@@ -85,6 +85,43 @@
         @apply text-brand-700 underline;
     }
 
+    /* Текст инструкций на лендинге */
+    .guide {
+        @apply flex flex-col gap-4 text-[1.05rem] leading-relaxed text-neutral-700;
+    }
+
+    .guide h2 {
+        @apply mt-6 text-2xl leading-tight font-semibold tracking-tight text-neutral-950;
+    }
+
+    .guide ol {
+        @apply flex list-decimal flex-col gap-2 pl-6;
+    }
+
+    .guide ul {
+        @apply flex list-disc flex-col gap-2 pl-6;
+    }
+
+    .guide a {
+        @apply font-medium text-brand-700 underline;
+    }
+
+    .guide strong {
+        @apply font-semibold text-neutral-900;
+    }
+
+    .guide code {
+        @apply rounded bg-neutral-100 px-1.5 py-0.5 text-[0.9em] break-words text-neutral-900;
+    }
+
+    .guide pre {
+        @apply overflow-x-auto rounded-xl bg-neutral-100 p-4 text-sm leading-normal text-neutral-900;
+    }
+
+    .guide pre code {
+        @apply bg-transparent p-0;
+    }
+
     /* Наклонный правый край, как у штрихов монограммы */
     .brand-panel {
         clip-path: polygon(0 0, 100% 0, calc(100% - 6rem) 100%, 0 100%);

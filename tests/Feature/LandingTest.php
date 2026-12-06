@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\GuideController;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class LandingTest extends TestCase
@@ -58,6 +60,52 @@ class LandingTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
             ->assertSee('<loc>'.$landingUrl.'</loc>', false);
+    }
+
+    public function test_landing_sitemap_lists_every_guide(): void
+    {
+        $landingUrl = 'http://'.config('app.landing_domain');
+
+        $response = $this->get($landingUrl.'/sitemap.xml')->assertSee('<loc>'.$landingUrl.'/guides</loc>', false);
+
+        foreach (array_keys(GuideController::GUIDES) as $slug) {
+            $response->assertSee('<loc>'.$landingUrl.'/guides/'.$slug.'</loc>', false);
+        }
+    }
+
+    public function test_guides_index_links_to_every_guide(): void
+    {
+        $landingUrl = 'http://'.config('app.landing_domain');
+
+        $response = $this->get($landingUrl.'/guides')->assertOk();
+
+        foreach (GuideController::GUIDES as $slug => $guide) {
+            $response->assertSee('href="'.$landingUrl.'/guides/'.$slug.'"', false)->assertSee($guide['title']);
+        }
+    }
+
+    #[DataProvider('guideSlugs')]
+    public function test_guide_renders_its_title_and_canonical_address(string $slug): void
+    {
+        $url = 'http://'.config('app.landing_domain').'/guides/'.$slug;
+
+        $this->get($url)
+            ->assertOk()
+            ->assertSee(GuideController::GUIDES[$slug]['title'])
+            ->assertSee('<link rel="canonical" href="'.$url.'">', false);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function guideSlugs(): array
+    {
+        return array_map(fn (string $slug): array => [$slug], array_combine(array_keys(GuideController::GUIDES), array_keys(GuideController::GUIDES)));
+    }
+
+    public function test_unknown_guide_returns_404(): void
+    {
+        $this->get('http://'.config('app.landing_domain').'/guides/unknown')->assertNotFound();
     }
 
     public function test_application_domain_root_renders_the_application_instead_of_the_landing(): void

@@ -8,26 +8,34 @@ use Illuminate\Support\Carbon;
 class SitemapController extends Controller
 {
     /**
-     * Sitemap of the landing domain. The landing is a single page whose content lives in its view,
-     * so the view's modification time is the page's last change.
+     * Sitemap of the landing domain. Page content lives in views, so a view's modification time
+     * is the page's last change.
      *
      * The XML is built here rather than in a Blade view: with PHP's short_open_tag enabled,
      * Blade treats the "<?xml" declaration as the start of a PHP block.
      */
     public function __invoke(): Response
     {
-        $lastModified = Carbon::createFromTimestamp(filemtime(resource_path('views/landing.blade.php')));
+        $pages = [
+            route('landing') => Carbon::createFromTimestamp(filemtime(resource_path('views/landing.blade.php'))),
+            route('landing.guides.index') => Carbon::createFromTimestamp(filemtime(resource_path('views/guides/index.blade.php'))),
+        ];
 
-        $xml = implode("\n", [
-            '<?xml version="1.0" encoding="UTF-8"?>',
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-            '    <url>',
-            '        <loc>'.e(route('landing')).'</loc>',
-            '        <lastmod>'.$lastModified->toAtomString().'</lastmod>',
-            '    </url>',
-            '</urlset>',
-        ])."\n";
+        foreach (array_keys(GuideController::GUIDES) as $slug) {
+            $pages[route('landing.guides.show', $slug)] = GuideController::lastModified($slug);
+        }
 
-        return response($xml)->header('Content-Type', 'application/xml; charset=UTF-8');
+        $lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
+
+        foreach ($pages as $url => $lastModified) {
+            $lines[] = '    <url>';
+            $lines[] = '        <loc>'.e($url).'</loc>';
+            $lines[] = '        <lastmod>'.$lastModified->toAtomString().'</lastmod>';
+            $lines[] = '    </url>';
+        }
+
+        $lines[] = '</urlset>';
+
+        return response(implode("\n", $lines)."\n")->header('Content-Type', 'application/xml; charset=UTF-8');
     }
 }

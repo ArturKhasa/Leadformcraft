@@ -5,6 +5,7 @@ use App\Http\Controllers\FormAnalyticsController;
 use App\Http\Controllers\FormBlockController;
 use App\Http\Controllers\FormController;
 use App\Http\Controllers\FormWebhookController;
+use App\Http\Controllers\GuideController;
 use App\Http\Controllers\ImageController;
 use App\Http\Controllers\LeadController;
 use App\Http\Controllers\MaxBotController;
@@ -26,6 +27,8 @@ use Illuminate\Support\Facades\Route;
 if ($landingDomain = config('app.landing_domain')) {
     Route::domain($landingDomain)->group(function () {
         Route::view('/', 'landing')->name('landing');
+        Route::get('/guides', [GuideController::class, 'index'])->name('landing.guides.index');
+        Route::get('/guides/{slug}', [GuideController::class, 'show'])->name('landing.guides.show');
         Route::get('/sitemap.xml', SitemapController::class)->name('landing.sitemap');
         Route::get('/robots.txt', RobotsController::class);
         Route::any('/{any}', RedirectToAppController::class)->where('any', '.*');
