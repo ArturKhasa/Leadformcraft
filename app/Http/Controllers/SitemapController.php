@@ -18,10 +18,11 @@ class SitemapController extends Controller
     {
         $pages = [
             route('landing') => Carbon::createFromTimestamp(filemtime(resource_path('views/landing.blade.php'))),
+            route('landing.pricing') => Carbon::createFromTimestamp(max(filemtime(resource_path('views/pricing.blade.php')), filemtime(config_path('tariffs.php')))),
             route('landing.guides.index') => Carbon::createFromTimestamp(filemtime(resource_path('views/guides/index.blade.php'))),
         ];
 
-        foreach (array_keys(GuideController::GUIDES) as $slug) {
+        foreach (array_keys(GuideController::available()) as $slug) {
             $pages[route('landing.guides.show', $slug)] = GuideController::lastModified($slug);
         }
 

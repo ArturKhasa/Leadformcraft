@@ -15,6 +15,11 @@ class RobotsController extends Controller
         $lines = ['User-agent: *', 'Disallow:'];
 
         if ($request->getHost() === config('app.landing_domain')) {
+            // Crawlers of AI assistants are already covered by the rule above; naming them states the intent.
+            foreach (['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'YandexAdditional'] as $bot) {
+                array_push($lines, '', 'User-agent: '.$bot, 'Allow: /');
+            }
+
             $lines[] = '';
             $lines[] = 'Sitemap: '.route('landing.sitemap');
         }

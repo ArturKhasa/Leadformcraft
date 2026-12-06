@@ -39,7 +39,8 @@
                 <a href="{{ route('landing.guides.index') }}" class="hover:underline">Инструкции</a>
             </nav>
             <h1 class="mt-4 text-[clamp(2rem,1.6rem+2vw,3rem)] leading-none font-extrabold tracking-tight text-balance text-neutral-950">{{ $guide['title'] }}</h1>
-            <div class="guide mt-8">
+            <p class="mt-4 text-sm text-neutral-500">Обновлено <time datetime="{{ $lastModified->toDateString() }}">{{ $lastModified->locale('ru')->isoFormat('D MMMM YYYY') }}</time></p>
+            <div class="guide mt-6">
                 {{ $slot }}
             </div>
         </div>

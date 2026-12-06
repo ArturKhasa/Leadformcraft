@@ -13,6 +13,8 @@ class LandingTest extends TestCase
         parent::setUp();
 
         config(['app.url' => 'https://app.example.test']);
+        // Мини-приложение VK настроено, как в production: инструкции про ВКонтакте опубликованы.
+        config(['services.vk' => ['secret' => 'secret', 'app_id' => '1', 'ok_app_id' => '2']]);
     }
 
     public function test_landing_domain_root_renders_landing_with_links_to_the_application(): void
@@ -32,7 +34,7 @@ class LandingTest extends TestCase
 
         $this->get($landingUrl)
             ->assertOk()
-            ->assertSee('Лид-формы в MAX и Telegram — конструктор LeadFormCraft')
+            ->assertSee('Конструктор лид-форм в MAX и Telegram — LeadFormCraft')
             ->assertDontSee('ВКонтакте')
             ->assertDontSee('Одноклассниках');
 
@@ -40,7 +42,7 @@ class LandingTest extends TestCase
 
         $this->get($landingUrl)
             ->assertOk()
-            ->assertSee('Лид-формы в MAX, ВКонтакте, Telegram и Одноклассниках — конструктор LeadFormCraft')
+            ->assertSee('Конструктор лид-форм в MAX, ВКонтакте, Telegram и Одноклассниках — LeadFormCraft')
             ->assertSee('Заявки из сообщества ВКонтакте');
     }
 
@@ -143,6 +145,41 @@ class LandingTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'production');
 
         $this->get('http://'.config('app.landing_domain').'/')->assertOk()->assertDontSee('mc.yandex.ru');
+    }
+
+    public function test_guides_about_vk_are_published_only_when_the_vk_mini_app_is_configured(): void
+    {
+        $landingUrl = 'http://'.config('app.landing_domain');
+        config(['services.vk' => ['secret' => null, 'app_id' => null, 'ok_app_id' => null]]);
+
+        $this->get($landingUrl.'/guides/lid-forma-vk')->assertNotFound();
+        $this->get($landingUrl.'/guides')->assertOk()->assertDontSee('/guides/lid-forma-vk');
+        $this->get($landingUrl.'/sitemap.xml')->assertOk()->assertDontSee('/guides/lid-forma-vk');
+        $this->get($landingUrl.'/guides/lid-forma-telegram')->assertOk();
+    }
+
+    public function test_pricing_page_lists_every_plan_with_its_price(): void
+    {
+        config(['tariffs.plans' => [
+            'free' => ['name' => 'Демо', 'max_forms' => 2, 'max_leads' => 10, 'price' => 0],
+            'premium' => ['name' => 'Премиум', 'max_forms' => 200, 'max_leads' => null, 'price' => 4990],
+        ]]);
+
+        $this->get('http://'.config('app.landing_domain').'/pricing')
+            ->assertOk()
+            ->assertSeeInOrder(['Демо', 'Бесплатно', 'Премиум', '4 990', 'Без ограничений']);
+    }
+
+    public function test_llms_file_summarises_the_service_with_links_to_guides_and_prices(): void
+    {
+        $landingUrl = 'http://'.config('app.landing_domain');
+
+        $this->get($landingUrl.'/llms.txt')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+            ->assertSee('# LeadFormCraft')
+            ->assertSee($landingUrl.'/guides/chto-takoe-lid-forma')
+            ->assertSee($landingUrl.'/pricing');
     }
 
     public function test_unknown_guide_returns_404(): void

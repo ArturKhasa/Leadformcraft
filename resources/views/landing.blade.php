@@ -6,7 +6,7 @@
     $hasOk = $hasVk && filled(config('services.vk.ok_app_id'));
     $platforms = array_values(array_filter(['MAX', $hasVk ? 'ВКонтакте' : null, 'Telegram', $hasOk ? 'Одноклассниках' : null]));
     $platformList = implode(', ', array_slice($platforms, 0, -1)).' и '.end($platforms);
-    $title = 'Лид-формы в '.$platformList.' — конструктор LeadFormCraft';
+    $title = 'Конструктор лид-форм в '.$platformList.' — LeadFormCraft';
     $description = 'Конструктор лид-форм в '.$platformList.': форма открывается в мини-приложении, контакты подставляются из профиля. Упущенные лиды, аналитика, UTM-метки и передача заявок в CRM.';
     $faq = [
         ['Где можно разместить лид-форму?', 'В мини-приложениях '.$platformList.', по прямой ссылке и на сайте. Форма одна — заявки из всех источников попадают в общий список.'],
@@ -59,7 +59,7 @@
 <x-landing.layout :title="$title" :description="$description" :canonical="route('landing')" :structured-data="$structuredData">
     <section class="flex flex-col items-start gap-10 py-12 md:py-20">
         <h1 class="text-[clamp(2.5rem,1.6rem+4.4vw,4.75rem)] leading-none font-extrabold tracking-tight text-balance text-neutral-950">
-            Лид-формы в&nbsp;{{ $platformList }}
+            Конструктор лид-форм в&nbsp;{{ $platformList }}
         </h1>
         <p class="max-w-3xl text-[clamp(1.1rem,1rem+0.6vw,1.5rem)] leading-snug font-medium text-neutral-700">
             Находите клиентов там, где они уже есть, и не теряйте ни одной заявки: форма открывается прямо в соцсети или мессенджере, а заявки сразу уходят в вашу CRM.
@@ -292,9 +292,9 @@
     </x-landing.feature>
 
     <section class="rounded-3xl bg-white px-5 py-10 sm:px-10 md:px-16 md:py-16" aria-labelledby="guides-title">
-        <h2 id="guides-title" class="text-[clamp(1.75rem,1.5rem+1vw,2.25rem)] leading-tight font-semibold tracking-tight text-neutral-950">Инструкции по лид-формам в MAX</h2>
+        <h2 id="guides-title" class="text-[clamp(1.75rem,1.5rem+1vw,2.25rem)] leading-tight font-semibold tracking-tight text-neutral-950">Инструкции по лид-формам</h2>
         <ul class="mt-6 grid gap-x-10 gap-y-3 text-[clamp(1rem,0.95rem+0.3vw,1.2rem)] md:grid-cols-2">
-            @foreach (\App\Http\Controllers\GuideController::GUIDES as $guideSlug => $guide)
+            @foreach (\App\Http\Controllers\GuideController::available() as $guideSlug => $guide)
                 <li><a href="{{ route('landing.guides.show', $guideSlug) }}" class="font-medium text-brand-700 underline">{{ $guide['title'] }}</a></li>
             @endforeach
         </ul>

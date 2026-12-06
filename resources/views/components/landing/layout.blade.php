@@ -66,8 +66,9 @@
                     <span class="font-extrabold tracking-tight text-neutral-950 max-sm:hidden">LeadFormCraft</span>
                 </a>
                 <nav class="flex items-center gap-2" aria-label="Основная навигация">
+                    <a href="{{ route('landing.pricing') }}" class="btn border-transparent">Тарифы</a>
                     <a href="{{ route('landing.guides.index') }}" class="btn border-transparent">Инструкции</a>
-                    <a href="{{ $appUrl }}/login" class="btn border-transparent">Войти</a>
+                    <a href="{{ $appUrl }}/login" class="btn border-transparent max-sm:hidden">Войти</a>
                     <a href="{{ $appUrl }}/register" class="btn btn-primary max-sm:hidden">Регистрация</a>
                 </nav>
             </div>
@@ -80,6 +81,7 @@
         <footer class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-8 text-sm text-neutral-600 sm:px-8">
             <span>© {{ date('Y') }} LeadFormCraft</span>
             <nav class="flex flex-wrap gap-x-5 gap-y-2" aria-label="Ссылки в подвале">
+                <a href="{{ route('landing.pricing') }}" class="font-medium text-brand-700 hover:underline">Тарифы</a>
                 <a href="{{ route('landing.guides.index') }}" class="font-medium text-brand-700 hover:underline">Инструкции</a>
                 <a href="{{ $appUrl }}/login" class="font-medium text-brand-700 hover:underline">Войти в сервис</a>
             </nav>

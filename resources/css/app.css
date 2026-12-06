@@ -118,6 +118,19 @@
         @apply overflow-x-auto rounded-xl bg-neutral-100 p-4 text-sm leading-normal text-neutral-900;
     }
 
+    .guide table {
+        @apply w-full border-collapse text-left text-[0.95rem];
+    }
+
+    .guide th,
+    .guide td {
+        @apply border-b border-neutral-200 px-3 py-2 align-top;
+    }
+
+    .guide th {
+        @apply font-semibold text-neutral-900;
+    }
+
     .guide pre code {
         @apply bg-transparent p-0;
     }

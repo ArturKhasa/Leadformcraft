@@ -1,6 +1,6 @@
 @php
-    $title = 'Инструкции по лид-формам в MAX — LeadFormCraft';
-    $description = 'Пошаговые инструкции: как сделать лид-форму в MAX, подключить своего чат-бота, отслеживать рекламу по UTM-меткам и передавать заявки в CRM.';
+    $title = 'Инструкции по лид-формам: ВКонтакте, MAX, Telegram, сайт — LeadFormCraft';
+    $description = 'Пошаговые инструкции: что такое лид-форма, как сделать её в соцсети, мессенджере и на сайте, как отслеживать рекламу по UTM-меткам и передавать заявки в CRM.';
     $structuredData = [
         '@context' => 'https://schema.org',
         '@type' => 'CollectionPage',
@@ -18,9 +18,9 @@
 
 <x-landing.layout :title="$title" :description="$description" :canonical="route('landing.guides.index')" :structured-data="$structuredData">
     <section class="flex flex-col gap-6 py-12 md:py-16">
-        <h1 class="text-[clamp(2.25rem,1.6rem+3.4vw,4rem)] leading-none font-extrabold tracking-tight text-balance text-neutral-950">Инструкции по лид-формам в MAX</h1>
+        <h1 class="text-[clamp(2.25rem,1.6rem+3.4vw,4rem)] leading-none font-extrabold tracking-tight text-balance text-neutral-950">Инструкции по лид-формам</h1>
         <p class="max-w-3xl text-[clamp(1.1rem,1rem+0.6vw,1.4rem)] leading-snug font-medium text-neutral-700">
-            Коротко и по шагам: от первой формы до заявок в вашей CRM.
+            Коротко и по шагам: от первой формы в соцсети, мессенджере или на сайте до заявок в вашей CRM.
         </p>
     </section>
 

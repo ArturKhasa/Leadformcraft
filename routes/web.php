@@ -8,6 +8,7 @@ use App\Http\Controllers\FormWebhookController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\ImageController;
 use App\Http\Controllers\LeadController;
+use App\Http\Controllers\LlmsController;
 use App\Http\Controllers\MaxBotController;
 use App\Http\Controllers\PublicForms\PublicFormController;
 use App\Http\Controllers\PublicForms\PublicMaxBotController;
@@ -27,6 +28,8 @@ use Illuminate\Support\Facades\Route;
 if ($landingDomain = config('app.landing_domain')) {
     Route::domain($landingDomain)->group(function () {
         Route::view('/', 'landing')->name('landing');
+        Route::view('/pricing', 'pricing')->name('landing.pricing');
+        Route::get('/llms.txt', LlmsController::class)->name('landing.llms');
         Route::get('/guides', [GuideController::class, 'index'])->name('landing.guides.index');
         Route::get('/guides/{slug}', [GuideController::class, 'show'])->name('landing.guides.show');
         Route::get('/sitemap.xml', SitemapController::class)->name('landing.sitemap');
