@@ -26,7 +26,7 @@ final class TelegramBotApi
             return null;
         }
 
-        $response = Http::baseUrl(config('services.telegram.api_url'))->acceptJson()->timeout(10)->get("/bot{$token}/getMe");
+        $response = Http::baseUrl(config('services.telegram.api_url'))->acceptJson()->connectTimeout(4)->timeout(8)->get("/bot{$token}/getMe");
 
         if ($response->clientError()) {
             return null;

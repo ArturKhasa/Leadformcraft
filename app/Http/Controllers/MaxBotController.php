@@ -63,6 +63,8 @@ class MaxBotController extends Controller
         $data = $request->validate([
             'token' => ['required', 'string', 'max:512'],
             'platform' => ['nullable', Rule::in([SocialNetwork::Max->value, SocialNetwork::Telegram->value])],
+            // Ник бота Telegram: нужен, только когда сервер не может спросить его у самого Telegram
+            'username' => ['nullable', 'string', 'regex:/^@?[A-Za-z][A-Za-z0-9_]{3,31}$/'],
         ]);
         $token = trim($data['token']);
         $platform = SocialNetwork::from($data['platform'] ?? SocialNetwork::Max->value);
@@ -70,7 +72,11 @@ class MaxBotController extends Controller
         try {
             $info = $platform === SocialNetwork::Telegram ? $telegram->bot($token) : $max->bot($token);
         } catch (ConnectionException|RequestException) {
-            throw ValidationException::withMessages(['token' => "{$platform->label()} сейчас не отвечает. Попробуйте ещё раз через минуту."]);
+            if ($platform !== SocialNetwork::Telegram) {
+                throw ValidationException::withMessages(['token' => 'MAX сейчас не отвечает. Попробуйте ещё раз через минуту.']);
+            }
+
+            $info = $this->telegramBotWithoutApi($token, $data['username'] ?? null);
         }
 
         if ($info === null) {
@@ -92,6 +98,29 @@ class MaxBotController extends Controller
         $bot->fill(['platform' => $platform, 'max_user_id' => $info['id'], 'username' => $info['username'], 'name' => $info['name'], 'token' => $token])->save();
 
         return new MaxBotResource($bot);
+    }
+
+    /**
+     * Сервер не всегда может связаться с Telegram. Тогда бот подключается со слов админа: id берётся из токена,
+     * ник админ называет сам. Неверный токен вреда не причинит — данные запуска из Telegram с ним просто не сойдутся.
+     *
+     * @return array{id: int, username: string, name: string}
+     */
+    private function telegramBotWithoutApi(string $token, ?string $username): array
+    {
+        if (! preg_match('/^(\d{3,20}):[A-Za-z0-9_-]{20,100}$/', $token, $matches)) {
+            throw ValidationException::withMessages(['token' => 'Это не похоже на токен бота. Скопируйте его из @BotFather ещё раз.']);
+        }
+
+        if ($username === null) {
+            throw ValidationException::withMessages([
+                'username' => 'Наш сервер сейчас не может связаться с Telegram и узнать бота по токену. Укажите ник бота — подключим по нему.',
+            ]);
+        }
+
+        $username = ltrim($username, '@');
+
+        return ['id' => (int) $matches[1], 'username' => $username, 'name' => $username];
     }
 
     public function update(Request $request, MaxBot $maxBot): MaxBotResource

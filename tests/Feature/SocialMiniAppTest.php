@@ -189,6 +189,28 @@ class SocialMiniAppTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_telegram_bot_is_connected_by_its_username_when_server_cannot_reach_telegram(): void
+    {
+        Http::fake(['api.telegram.org/*' => Http::failedConnection()]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)->postJson('/api/max-bots', ['token' => self::TELEGRAM_TOKEN, 'platform' => 'telegram'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('username');
+        $this->assertDatabaseEmpty('max_bots');
+
+        $this->postJson('/api/max-bots', ['token' => self::TELEGRAM_TOKEN, 'platform' => 'telegram', 'username' => '@romashka_bot'])
+            ->assertCreated()
+            ->assertJsonPath('data.username', 'romashka_bot')
+            ->assertJsonPath('data.miniAppUrl', url('/tg/romashka_bot'));
+
+        // Id бота взят из токена: повторное подключение обновляет ту же запись.
+        $this->assertSame(7000000001, MaxBot::sole()->max_user_id);
+        $this->postJson('/api/max-bots', ['token' => 'not-a-token', 'platform' => 'telegram', 'username' => 'romashka_bot'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('token');
+    }
+
     public function test_lead_from_telegram_is_checked_against_the_telegram_bot_token(): void
     {
         [$form, $phone] = $this->formWithPhone();

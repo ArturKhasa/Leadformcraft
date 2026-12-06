@@ -18,6 +18,9 @@ const platformLabel = (code) => PLATFORMS.find((item) => item.code === code)?.la
 
 const platform = ref('max');
 const token = ref('');
+// Ник бота Telegram спрашиваем, только если сервер не смог узнать его у Telegram сам.
+const username = ref('');
+const needsUsername = ref(false);
 const tokenError = ref('');
 const adding = ref(false);
 const copied = ref('');
@@ -44,10 +47,17 @@ async function addBot() {
     tokenError.value = '';
 
     try {
-        const { data } = await api.post('/max-bots', { token: token.value.trim(), platform: platform.value });
+        const { data } = await api.post('/max-bots', {
+            token: token.value.trim(),
+            platform: platform.value,
+            username: needsUsername.value && username.value.trim() ? username.value.trim() : null,
+        });
         bots.value = [...bots.value.filter((bot) => bot.id !== data.data.id), data.data];
         token.value = '';
+        username.value = '';
+        needsUsername.value = false;
     } catch (error) {
+        needsUsername.value ||= Boolean(error.response?.data?.errors?.username);
         tokenError.value = errorMessage(error, 'Не удалось подключить бота.');
     } finally {
         adding.value = false;
@@ -112,7 +122,7 @@ async function copy(key, text) {
                             :aria-pressed="platform === item.code"
                             class="rounded px-3 py-1.5"
                             :class="platform === item.code ? 'bg-brand-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'"
-                            @click="((platform = item.code), (tokenError = ''))"
+                            @click="((platform = item.code), (tokenError = ''), (needsUsername = false))"
                         >
                             {{ item.label }}
                         </button>
@@ -135,6 +145,10 @@ async function copy(key, text) {
                             <button type="submit" class="btn btn-primary shrink-0" :disabled="adding || !token.trim()">
                                 {{ adding ? 'Проверяем…' : 'Подключить' }}
                             </button>
+                        </div>
+                        <div v-if="needsUsername" class="mt-3">
+                            <label for="telegram-bot-username" class="label">Ник бота</label>
+                            <input id="telegram-bot-username" v-model="username" type="text" autocomplete="off" spellcheck="false" maxlength="33" placeholder="my_company_bot" class="input" />
                         </div>
                         <p v-if="tokenError" role="alert" class="mt-1 text-sm text-red-600">{{ tokenError }}</p>
                         <p id="max-bot-token-hint" class="mt-1 text-xs text-neutral-500">
