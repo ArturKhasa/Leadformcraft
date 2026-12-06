@@ -48,6 +48,8 @@ return [
         'shop_id' => env('YOOKASSA_SHOP_ID'),
         'secret_key' => env('YOOKASSA_SECRET_KEY'),
         'api_url' => env('YOOKASSA_API_URL', 'https://api.yookassa.ru/v3/'),
+        // Ставка НДС в чеке по справочнику ЮKassa: 1 — без НДС
+        'vat_code' => (int) env('YOOKASSA_VAT_CODE', 1),
     ],
 
 ];

@@ -357,6 +357,9 @@ class TariffTest extends TestCase
             && $request['amount'] === ['value' => '790.00', 'currency' => 'RUB']
             && $request['payment_method_data'] === ['type' => 'sbp']
             && $request['capture'] === true
+            && $request['receipt']['customer'] === ['email' => $admin->email]
+            && $request['receipt']['items'][0]['amount'] === ['value' => '790.00', 'currency' => 'RUB']
+            && $request['receipt']['items'][0]['vat_code'] === 1
             && str_ends_with($request['confirmation']['return_url'], "/tariff?payment={$payment->id}"));
     }
 

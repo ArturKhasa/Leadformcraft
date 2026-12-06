@@ -34,15 +34,30 @@ final class YooKassa
     {
         $planName = $this->tariffs->plan($payment->plan_code)?->name ?? $payment->plan_code;
 
+        $amount = ['value' => number_format($payment->amount, 2, '.', ''), 'currency' => 'RUB'];
+        $description = "Тариф «{$planName}» на {$payment->period_days} дней";
+
         $remote = $this->http()
             ->withHeader('Idempotence-Key', $payment->id)
             ->post('payments', [
-                'amount' => ['value' => number_format($payment->amount, 2, '.', ''), 'currency' => 'RUB'],
+                'amount' => $amount,
                 'capture' => true,
                 'payment_method_data' => ['type' => 'sbp'],
                 'confirmation' => ['type' => 'redirect', 'return_url' => $returnUrl],
-                'description' => "Тариф «{$planName}» на {$payment->period_days} дней",
+                'description' => $description,
                 'metadata' => ['payment_id' => $payment->id],
+                // Чек по 54-ФЗ: ЮKassa отправит его на почту админа, который платит.
+                'receipt' => [
+                    'customer' => ['email' => $payment->user->email],
+                    'items' => [[
+                        'description' => $description,
+                        'quantity' => '1.00',
+                        'amount' => $amount,
+                        'vat_code' => (int) config('services.yookassa.vat_code'),
+                        'payment_subject' => 'service',
+                        'payment_mode' => 'full_payment',
+                    ]],
+                ],
             ])
             ->throw()
             ->json();
