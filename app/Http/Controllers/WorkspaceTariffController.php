@@ -8,14 +8,16 @@ use App\Models\Payment;
 use App\Models\Workspace;
 use App\Support\Tariffs\Plan;
 use App\Support\Tariffs\Tariffs;
+use App\Support\Tariffs\YooKassa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 class WorkspaceTariffController extends Controller
 {
-    public function __construct(private readonly Tariffs $tariffs) {}
+    public function __construct(private readonly Tariffs $tariffs, private readonly YooKassa $yooKassa) {}
 
     /**
      * Тариф пространства, расход лимитов и цены. Платежи видит только админ.
@@ -56,6 +58,7 @@ class WorkspaceTariffController extends Controller
 
     /**
      * Админ выбирает тариф и срок: создаётся запрос на оплату, прежний неоплаченный отменяется.
+     * С подключённой ЮKassa в ответе приходит ссылка на оплату по СБП.
      */
     public function store(Request $request): JsonResponse
     {
@@ -80,7 +83,41 @@ class WorkspaceTariffController extends Controller
             ]);
         });
 
+        if ($payment->amount === 0) {
+            // Остаток прежнего тарифа покрыл цену целиком — платить нечего.
+            $this->tariffs->confirm($payment);
+        } elseif ($this->yooKassa->isEnabled()) {
+            try {
+                $this->yooKassa->start($payment, url("/tariff?payment={$payment->id}"));
+            } catch (Throwable $exception) {
+                report($exception);
+                $payment->update(['status' => PaymentStatus::Canceled]);
+
+                return response()->json(['message' => 'Не удалось создать платёж. Попробуйте ещё раз чуть позже.'], 502);
+            }
+        }
+
         return (new PaymentResource($payment))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Сверка платежа с ЮKassa: страница зовёт её, когда админ вернулся после оплаты.
+     */
+    public function sync(Request $request, string $payment): PaymentResource|JsonResponse
+    {
+        $payment = $request->user()->workspace->payments()->findOrFail($payment);
+
+        if ($this->yooKassa->isEnabled()) {
+            try {
+                $payment = $this->yooKassa->sync($payment);
+            } catch (Throwable $exception) {
+                report($exception);
+
+                return response()->json(['message' => 'Не удалось проверить платёж. Попробуйте обновить страницу.'], 502);
+            }
+        }
+
+        return new PaymentResource($payment);
     }
 
     /**

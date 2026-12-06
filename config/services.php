@@ -43,4 +43,11 @@ return [
         'init_data_max_age' => (int) env('MAX_INIT_DATA_MAX_AGE', 86400),
     ],
 
+    // ЮKassa принимает оплату тарифов по СБП. Без ключей оплата подтверждается вручную: tariffs:confirm
+    'yookassa' => [
+        'shop_id' => env('YOOKASSA_SHOP_ID'),
+        'secret_key' => env('YOOKASSA_SECRET_KEY'),
+        'api_url' => env('YOOKASSA_API_URL', 'https://api.yookassa.ru/v3/'),
+    ],
+
 ];

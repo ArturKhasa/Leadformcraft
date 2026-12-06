@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\PaymentStatus;
 use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -25,6 +26,7 @@ class PaymentResource extends JsonResource
             'status' => $this->status->value,
             'createdAt' => $this->created_at,
             'paidAt' => $this->paid_at,
+            'confirmationUrl' => $this->status === PaymentStatus::Pending ? $this->confirmation_url : null,
         ];
     }
 }

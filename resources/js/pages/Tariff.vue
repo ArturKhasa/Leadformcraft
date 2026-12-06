@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import { auth } from '../auth';
 import TariffUsage from '../components/TariffUsage.vue';
@@ -17,12 +18,45 @@ const loading = ref(true);
 const message = ref('');
 const days = ref(30);
 const busy = ref(false);
+const checking = ref(false);
+const route = useRoute();
+const router = useRouter();
+let checkTimer = null;
 
 const periods = computed(() => tariff.value?.plans[1]?.prices.map((price) => ({ days: price.days, discount: price.discountPercent })) ?? []);
 const paidPlans = computed(() => tariff.value?.plans.filter((plan) => !plan.isFree) ?? []);
 const freePlan = computed(() => tariff.value?.plans.find((plan) => plan.isFree));
 
-onMounted(load);
+onMounted(async () => {
+    await load();
+
+    if (route.query.payment) {
+        await checkPayment(String(route.query.payment), 20);
+    }
+});
+
+onBeforeUnmount(() => clearTimeout(checkTimer));
+
+/** После возврата из банка ждём, пока ЮKassa подтвердит оплату: СБП проводит её за несколько секунд. */
+async function checkPayment(id, attemptsLeft) {
+    checking.value = true;
+
+    try {
+        const { data } = await api.post(`/workspace/tariff/payments/${id}/sync`);
+
+        if (data.data.status === 'pending' && attemptsLeft > 1) {
+            checkTimer = setTimeout(() => checkPayment(id, attemptsLeft - 1), 3000);
+
+            return;
+        }
+    } catch {
+        // Платёж всё равно сверится по уведомлению ЮKassa — здесь достаточно показать текущее состояние.
+    }
+
+    checking.value = false;
+    router.replace({ query: {} });
+    await load();
+}
 
 async function load() {
     try {
@@ -56,7 +90,13 @@ const priceOf = (plan) => plan.prices.find((price) => price.days === days.value)
 const isCurrent = (plan) => plan.code === tariff.value.plan.code;
 
 function request(plan) {
-    return run(() => api.post('/workspace/tariff/payments', { plan: plan.code, days: days.value }), 'Не удалось создать запрос на оплату.');
+    return run(async () => {
+        const { data } = await api.post('/workspace/tariff/payments', { plan: plan.code, days: days.value });
+
+        if (data.data.confirmationUrl) {
+            window.location.assign(data.data.confirmationUrl);
+        }
+    }, 'Не удалось создать запрос на оплату.');
 }
 
 function cancelRequest() {
@@ -128,12 +168,19 @@ function limitText(value, one, few, many) {
                     Ждём оплату: «{{ tariff.pendingPayment.planName }}» на {{ plural(tariff.pendingPayment.periodDays, 'день', 'дня', 'дней') }} —
                     {{ formatMoney(tariff.pendingPayment.amount) }}
                 </h2>
-                <p class="mt-2 text-sm text-neutral-700">
+                <p v-if="checking" class="mt-2 text-sm text-neutral-700">Проверяем оплату — это занимает несколько секунд…</p>
+                <p v-else-if="tariff.pendingPayment.confirmationUrl" class="mt-2 text-sm text-neutral-700">
+                    Оплата по СБП: откроется страница с QR-кодом и выбором банка. Тариф включится сразу после оплаты.
+                </p>
+                <p v-else class="mt-2 text-sm text-neutral-700">
                     Тариф включится, как только мы подтвердим оплату.
                     <template v-if="tariff.paymentContact">Чтобы получить счёт, напишите нам: {{ tariff.paymentContact }}.</template>
                     <template v-else>Мы свяжемся с вами по почте {{ auth.user?.email }} и пришлём счёт.</template>
                 </p>
-                <button type="button" class="btn mt-4" :disabled="busy" @click="cancelRequest">Отменить запрос</button>
+                <div class="mt-4 flex flex-wrap gap-2">
+                    <a v-if="tariff.pendingPayment.confirmationUrl" :href="tariff.pendingPayment.confirmationUrl" class="btn btn-primary">Оплатить по СБП</a>
+                    <button type="button" class="btn" :disabled="busy" @click="cancelRequest">Отменить запрос</button>
+                </div>
             </section>
 
             <section class="mt-8" aria-labelledby="plans-title">

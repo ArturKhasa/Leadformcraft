@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('leads:mark-missed')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('tariffs:sync-payments')->everyFiveMinutes()->withoutOverlapping();

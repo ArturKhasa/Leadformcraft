@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Support\Tariffs\Tariffs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -316,5 +318,135 @@ class TariffTest extends TestCase
         $payment = Payment::factory()->create();
 
         $this->artisan('tariffs:payments')->expectsOutputToContain($payment->id)->assertSuccessful();
+    }
+
+    private function enableYooKassa(): void
+    {
+        config(['services.yookassa.shop_id' => '100500', 'services.yookassa.secret_key' => 'test_secret']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function yooKassaPayment(string $status, string $amount = '790.00'): array
+    {
+        return [
+            'id' => 'yk-1',
+            'status' => $status,
+            'paid' => $status === 'succeeded',
+            'amount' => ['value' => $amount, 'currency' => 'RUB'],
+            'confirmation' => ['type' => 'redirect', 'confirmation_url' => 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=yk-1'],
+        ];
+    }
+
+    public function test_payment_request_creates_sbp_payment_in_yookassa_and_returns_pay_link(): void
+    {
+        $this->enableYooKassa();
+        Http::fake(['api.yookassa.ru/v3/payments' => Http::response($this->yooKassaPayment('pending'))]);
+        $admin = User::factory()->create();
+
+        $response = $this->actingAs($admin)->postJson('/api/workspace/tariff/payments', ['plan' => 'start', 'days' => 30]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.confirmationUrl', 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=yk-1');
+        $payment = Payment::sole();
+        $this->assertSame('yk-1', $payment->provider_payment_id);
+        Http::assertSent(fn (HttpRequest $request): bool => $request->hasHeader('Idempotence-Key', $payment->id)
+            && $request->hasHeader('Authorization', 'Basic '.base64_encode('100500:test_secret'))
+            && $request['amount'] === ['value' => '790.00', 'currency' => 'RUB']
+            && $request['payment_method_data'] === ['type' => 'sbp']
+            && $request['capture'] === true
+            && str_ends_with($request['confirmation']['return_url'], "/tariff?payment={$payment->id}"));
+    }
+
+    public function test_payment_request_is_canceled_when_yookassa_rejects_it(): void
+    {
+        $this->enableYooKassa();
+        Http::fake(['api.yookassa.ru/*' => Http::response(['type' => 'error'], 401)]);
+
+        $this->actingAs(User::factory()->create())
+            ->postJson('/api/workspace/tariff/payments', ['plan' => 'start', 'days' => 30])
+            ->assertStatus(502);
+
+        $this->assertSame(PaymentStatus::Canceled, Payment::sole()->status);
+    }
+
+    public function test_yookassa_webhook_enables_plan_once_after_checking_status_in_yookassa(): void
+    {
+        $this->enableYooKassa();
+        $this->freezeSecond();
+        Http::fake(['api.yookassa.ru/v3/payments/yk-1' => Http::response($this->yooKassaPayment('succeeded'))]);
+        $admin = User::factory()->create();
+        // Запрос успели отменить, но деньги пришли — тариф всё равно включается.
+        $payment = Payment::factory()->for($admin->workspace)->create([
+            'status' => PaymentStatus::Canceled, 'provider_payment_id' => 'yk-1', 'confirmation_url' => 'https://pay.test',
+        ]);
+        $notification = ['type' => 'notification', 'event' => 'payment.succeeded', 'object' => ['id' => 'yk-1', 'status' => 'succeeded']];
+
+        $this->postJson('/api/public/yookassa/webhook', $notification)->assertOk();
+        $this->postJson('/api/public/yookassa/webhook', $notification)->assertOk();
+
+        $this->assertSame(PaymentStatus::Paid, $payment->refresh()->status);
+        $this->assertNull($payment->confirmation_url);
+        $this->assertEquals(now()->addDays(30), $admin->workspace->subscription()->sole()->expires_at);
+    }
+
+    public function test_yookassa_webhook_does_not_trust_its_body_or_a_wrong_amount(): void
+    {
+        $this->enableYooKassa();
+        Http::fakeSequence('api.yookassa.ru/*')
+            ->push($this->yooKassaPayment('pending'))
+            ->push($this->yooKassaPayment('succeeded', '1.00'));
+        $payment = Payment::factory()->create(['provider_payment_id' => 'yk-1', 'confirmation_url' => 'https://pay.test']);
+        $notification = ['event' => 'payment.succeeded', 'object' => ['id' => 'yk-1', 'status' => 'succeeded', 'paid' => true]];
+
+        $this->postJson('/api/public/yookassa/webhook', $notification)->assertOk();
+        $this->postJson('/api/public/yookassa/webhook', $notification)->assertOk();
+        $this->postJson('/api/public/yookassa/webhook', ['object' => ['id' => 'unknown']])->assertOk();
+
+        $this->assertSame(PaymentStatus::Pending, $payment->refresh()->status);
+        $this->assertDatabaseEmpty('subscriptions');
+    }
+
+    public function test_admin_syncs_own_payment_and_canceled_in_yookassa_closes_request(): void
+    {
+        $this->enableYooKassa();
+        Http::fake(['api.yookassa.ru/*' => Http::response($this->yooKassaPayment('canceled'))]);
+        $admin = User::factory()->create();
+        $payment = Payment::factory()->for($admin->workspace)->create(['provider_payment_id' => 'yk-1', 'confirmation_url' => 'https://pay.test']);
+        $foreign = Payment::factory()->create(['provider_payment_id' => 'yk-2']);
+
+        $this->actingAs($admin)->postJson("/api/workspace/tariff/payments/{$foreign->id}/sync")->assertNotFound();
+        $this->postJson("/api/workspace/tariff/payments/{$payment->id}/sync")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'canceled');
+
+        $this->assertNull($payment->refresh()->confirmation_url);
+    }
+
+    public function test_sync_command_confirms_paid_payment_when_notification_was_lost(): void
+    {
+        $this->enableYooKassa();
+        Http::fake(['api.yookassa.ru/*' => Http::response($this->yooKassaPayment('succeeded'))]);
+        $payment = Payment::factory()->create(['provider_payment_id' => 'yk-1', 'confirmation_url' => 'https://pay.test']);
+
+        $this->artisan('tariffs:sync-payments')->assertSuccessful();
+
+        $this->assertSame(PaymentStatus::Paid, $payment->refresh()->status);
+        $this->assertSame('start', $payment->workspace->subscription->plan_code);
+    }
+
+    public function test_plan_switch_fully_covered_by_credit_is_enabled_without_payment(): void
+    {
+        $admin = User::factory()->create();
+        $this->tariffs()->activate($admin->workspace, $this->tariffs()->plan('premium'), 180);
+
+        $this->actingAs($admin)->postJson('/api/workspace/tariff/payments', ['plan' => 'start', 'days' => 30])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', 0)
+            ->assertJsonPath('data.status', 'paid');
+
+        $this->assertSame('start', $admin->workspace->subscription()->sole()->plan_code);
     }
 }

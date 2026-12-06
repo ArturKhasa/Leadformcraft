@@ -17,6 +17,7 @@ use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceTariffController;
 use App\Http\Controllers\WorkspaceUserController;
 use App\Http\Controllers\WorkspaceWebhookController;
+use App\Http\Controllers\YooKassaWebhookController;
 use App\Http\Middleware\AuthorizeWorkspaceAdmin;
 use App\Models\MaxBot;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +62,7 @@ Route::prefix('api')->group(function () {
             Route::get('/workspace/tariff', [WorkspaceTariffController::class, 'show'])->name('workspace.tariff.show');
             Route::middleware(AuthorizeWorkspaceAdmin::class)->prefix('workspace/tariff')->group(function () {
                 Route::post('/payments', [WorkspaceTariffController::class, 'store'])->middleware('throttle:20,1')->name('workspace.tariff.payments.store');
+                Route::post('/payments/{payment}/sync', [WorkspaceTariffController::class, 'sync'])->middleware('throttle:30,1')->name('workspace.tariff.payments.sync');
                 Route::delete('/payments/{payment}', [WorkspaceTariffController::class, 'destroy'])->name('workspace.tariff.payments.destroy');
                 Route::post('/cancel', [WorkspaceTariffController::class, 'cancel'])->name('workspace.tariff.cancel');
             });
@@ -126,6 +128,9 @@ Route::prefix('api')->group(function () {
     Route::get('/public/max-bots/{maxBot:username}', PublicMaxBotController::class)
         ->middleware('throttle:120,1')
         ->name('public.max-bots.show');
+
+    // Уведомления ЮKassa об оплате тарифа: без сессии и CSRF, статус перепроверяется запросом в ЮKassa.
+    Route::post('/public/yookassa/webhook', YooKassaWebhookController::class)->middleware('throttle:120,1')->name('yookassa.webhook');
 
     // Публичный API формы: без сессии посетителя и без CSRF (форма может быть встроена в чужой сайт).
     Route::prefix('public/forms/{form}')->middleware('throttle:120,1')->group(function () {
