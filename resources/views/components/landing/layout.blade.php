@@ -86,5 +86,37 @@
                 <a href="{{ $appUrl }}/login" class="font-medium text-brand-700 hover:underline">Войти в сервис</a>
             </nav>
         </footer>
+
+        {{-- Рекламные метки из адреса лендинга дописываются к ссылкам в сервис: регистрация сохранит их в аккаунте --}}
+        <script>
+            (function () {
+                var keys = ['utm_source', 'utm_medium', 'utm_campaign'];
+                var params = new URLSearchParams(location.search);
+                var fresh = {};
+                var utm = {};
+
+                keys.forEach(function (key) {
+                    var value = params.get(key);
+                    if (value) { fresh[key] = value.slice(0, 255); }
+                });
+
+                try {
+                    if (Object.keys(fresh).length) {
+                        localStorage.setItem('utm', JSON.stringify(fresh));
+                    }
+                    utm = JSON.parse(localStorage.getItem('utm') || '{}') || {};
+                } catch (error) {
+                    utm = fresh;
+                }
+
+                document.querySelectorAll('a[href^=@json($appUrl.'/')]').forEach(function (link) {
+                    var url = new URL(link.href);
+                    keys.forEach(function (key) {
+                        if (typeof utm[key] === 'string' && utm[key]) { url.searchParams.set(key, utm[key]); }
+                    });
+                    link.href = url.toString();
+                });
+            })();
+        </script>
     </body>
 </html>

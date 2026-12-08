@@ -1,5 +1,6 @@
 import { computed, reactive, readonly } from 'vue';
 import api from './api';
+import { forgetUtm, storedUtm } from './lib/utm';
 
 const state = reactive({
     user: null,
@@ -65,7 +66,9 @@ export async function login(credentials) {
 }
 
 export async function register(payload) {
-    const { data } = await api.post('/register', payload);
+    // Метки рекламы, с которыми человек пришёл на вход или регистрацию, сохраняются в его аккаунте.
+    const { data } = await api.post('/register', { ...payload, ...storedUtm() });
+    forgetUtm();
     setUser(data.user);
     state.loaded = true;
 }

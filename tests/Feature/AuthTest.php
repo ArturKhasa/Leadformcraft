@@ -25,6 +25,46 @@ class AuthTest extends TestCase
         $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
     }
 
+    public function test_registration_saves_the_advertising_tags_the_user_arrived_with(): void
+    {
+        $this->postJson('/api/register', [
+            'name' => 'Test User',
+            'email' => 'ads@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'utm_source' => 'yandex',
+            'utm_medium' => 'cpc',
+            'utm_campaign' => 'winter_sale',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'ads@example.com',
+            'utm_source' => 'yandex',
+            'utm_medium' => 'cpc',
+            'utm_campaign' => 'winter_sale',
+        ]);
+    }
+
+    public function test_registration_succeeds_when_advertising_tags_are_missing_malformed_or_too_long(): void
+    {
+        $this->postJson('/api/register', [
+            'name' => 'Test User',
+            'email' => 'broken-tags@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'utm_source' => ['yandex'],
+            'utm_medium' => '   ',
+            'utm_campaign' => str_repeat('a', 300),
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'broken-tags@example.com',
+            'utm_source' => null,
+            'utm_medium' => null,
+            'utm_campaign' => str_repeat('a', 255),
+        ]);
+    }
+
     public function test_registration_rejects_duplicate_email_and_mismatched_password(): void
     {
         User::factory()->create(['email' => 'taken@example.com']);

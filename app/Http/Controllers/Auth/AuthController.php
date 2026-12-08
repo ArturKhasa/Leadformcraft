@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
@@ -21,12 +22,32 @@ class AuthController extends Controller
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
 
-        $user = User::create($data);
+        $user = User::create([...$data, ...$this->utmTags($request)]);
 
         Auth::login($user);
         $request->session()->regenerate();
 
         return response()->json(['user' => new UserResource($user->load('workspace'))], 201);
+    }
+
+    /**
+     * Advertising tags the person arrived with. They are optional tracking data, so a missing,
+     * malformed or over-long value is dropped or cut instead of failing the registration.
+     *
+     * @return array{utm_source: string|null, utm_medium: string|null, utm_campaign: string|null}
+     */
+    private function utmTags(Request $request): array
+    {
+        $tags = [];
+
+        foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $key) {
+            $value = $request->input($key);
+            $value = is_string($value) ? Str::limit(trim($value), 255, '') : '';
+
+            $tags[$key] = $value === '' ? null : $value;
+        }
+
+        return $tags;
     }
 
     public function login(Request $request): JsonResponse

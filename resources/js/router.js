@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { fetchUser } from './auth';
+import { rememberUtm } from './lib/utm';
 
 const router = createRouter({
     history: createWebHistory(),
@@ -92,6 +93,11 @@ const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+    // Метки из рекламы и с лендинга запоминаем до регистрации.
+    if (to.name === 'login' || to.name === 'register') {
+        rememberUtm(to.query);
+    }
+
     // Публичная форма открывается посетителями без аккаунта — сессию не запрашиваем.
     if (to.meta.public) {
         return;
