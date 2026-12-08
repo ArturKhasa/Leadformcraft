@@ -34,8 +34,19 @@ class UserFactory extends Factory
             'remember_token' => Str::random(10),
             // Как после онбординга: у пользователя своё пространство, и он в нём админ
             'workspace_id' => Workspace::factory(),
-            'role' => WorkspaceRole::Admin,
         ];
+    }
+
+    public function configure(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            if ($user->workspace_id === null) {
+                return;
+            }
+
+            $user->workspace->addMember($user, WorkspaceRole::Admin);
+            Workspace::whereKey($user->workspace_id)->whereNull('owner_id')->update(['owner_id' => $user->id]);
+        });
     }
 
     /**
@@ -43,7 +54,11 @@ class UserFactory extends Factory
      */
     public function member(?Workspace $workspace = null): static
     {
-        return $this->state(fn (): array => ['role' => WorkspaceRole::Member, ...($workspace ? ['workspace_id' => $workspace->id] : [])]);
+        return $this->state(fn (): array => $workspace ? ['workspace_id' => $workspace->id] : [])
+            ->afterCreating(function (User $user): void {
+                $user->workspace->addMember($user, WorkspaceRole::Member);
+                Workspace::whereKey($user->workspace_id)->where('owner_id', $user->id)->update(['owner_id' => null]);
+            });
     }
 
     /**
@@ -51,7 +66,7 @@ class UserFactory extends Factory
      */
     public function adminOf(Workspace $workspace): static
     {
-        return $this->state(['role' => WorkspaceRole::Admin, 'workspace_id' => $workspace->id]);
+        return $this->state(['workspace_id' => $workspace->id]);
     }
 
     /**
@@ -59,7 +74,7 @@ class UserFactory extends Factory
      */
     public function withoutWorkspace(): static
     {
-        return $this->state(['workspace_id' => null, 'role' => WorkspaceRole::Member]);
+        return $this->state(['workspace_id' => null]);
     }
 
     /**

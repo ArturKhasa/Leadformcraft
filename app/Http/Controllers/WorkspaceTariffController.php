@@ -53,6 +53,8 @@ class WorkspaceTariffController extends Controller
             'payments' => PaymentResource::collection($payments),
             'paymentContact' => config('tariffs.payment_contact'),
             'canManage' => $user->isAdmin(),
+            // Бесплатный тариф после окончания оплаты включается только в первом пространстве владельца
+            'isFirst' => $workspace->isFirstOfOwner(),
         ]);
     }
 

@@ -8,6 +8,28 @@ const state = reactive({
 
 let pending = null;
 
+/**
+ * Запросы несут id пространства, в котором открыта страница: если в другой вкладке его сменили,
+ * сервер ответит 409 workspace_changed вместо записи не туда.
+ */
+function setUser(user) {
+    state.user = user;
+
+    if (user?.workspace) {
+        api.defaults.headers.common['X-Workspace'] = user.workspace.id;
+    } else {
+        delete api.defaults.headers.common['X-Workspace'];
+    }
+}
+
+api.interceptors.response.use(undefined, (error) => {
+    if (error.response?.status === 409 && error.response.data?.code === 'workspace_changed') {
+        location.reload();
+    }
+
+    return Promise.reject(error);
+});
+
 /** Загружает текущего пользователя один раз за жизнь страницы. */
 export function fetchUser() {
     if (state.loaded) {
@@ -17,13 +39,13 @@ export function fetchUser() {
     pending ??= api
         .get('/user')
         .then(({ data }) => {
-            state.user = data.user;
+            setUser(data.user);
         })
         .catch((error) => {
             if (error.response?.status !== 401) {
                 throw error;
             }
-            state.user = null;
+            setUser(null);
         })
         .then(() => {
             state.loaded = true;
@@ -38,26 +60,32 @@ export function fetchUser() {
 
 export async function login(credentials) {
     const { data } = await api.post('/login', credentials);
-    state.user = data.user;
+    setUser(data.user);
     state.loaded = true;
 }
 
 export async function register(payload) {
     const { data } = await api.post('/register', payload);
-    state.user = data.user;
+    setUser(data.user);
     state.loaded = true;
 }
 
 export async function logout() {
     await api.post('/logout');
-    state.user = null;
+    setUser(null);
     state.loaded = true;
 }
 
-/** Название пространства после регистрации: пользователь становится его админом. */
+/** Новое пространство: пользователь становится его админом и сразу переходит в него. */
 export async function createWorkspace(name) {
     const { data } = await api.post('/workspace', { name });
-    state.user = data.data;
+    setUser(data.data);
+}
+
+/** Переход в другое своё пространство. Страницу после этого нужно загрузить заново. */
+export async function switchWorkspace(id) {
+    const { data } = await api.post(`/workspaces/${id}/switch`);
+    setUser(data.data);
 }
 
 export const auth = readonly(state);

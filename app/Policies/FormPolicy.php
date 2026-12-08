@@ -24,9 +24,11 @@ class FormPolicy
 
     /**
      * Формой распоряжается её автор и админы пространства, в котором она создана.
+     * Работать с формой можно только из её пространства: в другом она не видна даже автору.
      */
     private function manages(User $user, Form $form): bool
     {
-        return $form->user_id === $user->id || $user->isAdminOf($form->workspace_id);
+        return $form->workspace_id === $user->workspace_id
+            && ($form->user_id === $user->id || $user->isAdminOf($form->workspace_id));
     }
 }

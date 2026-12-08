@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\BlockType;
 use App\Enums\PaymentStatus;
+use App\Enums\WorkspaceRole;
 use App\Jobs\DeliverWebhook;
 use App\Models\Form;
 use App\Models\FormBlock;
@@ -108,6 +109,46 @@ class TariffTest extends TestCase
         $this->tariffs()->activate($admin->workspace, $this->tariffs()->plan('start'), 30);
 
         $this->actingAs($admin)->postJson('/api/forms')->assertCreated();
+    }
+
+    public function test_additional_workspace_has_no_free_plan_until_it_is_paid(): void
+    {
+        $admin = User::factory()->create();
+        $first = $admin->workspace;
+        $this->actingAs($admin)->postJson('/api/workspace', ['name' => 'Второе'])->assertCreated();
+        $second = $admin->refresh()->workspace;
+
+        $this->getJson('/api/workspace/tariff')
+            ->assertOk()
+            ->assertJsonPath('plan', ['code' => 'none', 'name' => 'Без тарифа', 'maxForms' => 0, 'maxLeads' => 0, 'isFree' => true]);
+        $this->postJson('/api/forms')->assertUnprocessable()->assertJsonValidationErrors('plan');
+        $this->assertSame(0, $this->tariffs()->leadsLeft($second));
+
+        // Первое пространство остаётся на бесплатном тарифе.
+        $this->assertSame('free', $this->tariffs()->planOf($first)->code);
+
+        $this->tariffs()->activate($second, $this->tariffs()->plan('start'), 30);
+        $this->postJson('/api/forms')->assertCreated();
+
+        // Когда оплата закончилась, бесплатный тариф во втором пространстве не включается.
+        $this->travel(31)->days();
+        $this->assertSame('none', $this->tariffs()->planOf($second->refresh())->code);
+    }
+
+    public function test_lead_in_unpaid_additional_workspace_is_stored_hidden(): void
+    {
+        Queue::fake([DeliverWebhook::class]);
+        $admin = User::factory()->create();
+        $second = Workspace::factory()->create(['owner_id' => $admin->id, 'created_at' => now()->addMinute()]);
+        $second->addMember($admin, WorkspaceRole::Admin);
+        $admin->forceFill(['workspace_id' => $second->id])->save();
+        [$form, $phone] = $this->formWithPhone($admin);
+
+        $this->postJson("/api/public/forms/{$form->id}/leads", ['visitorId' => 'v1', 'values' => [$phone->id => '+79991112233']])
+            ->assertCreated();
+
+        $this->assertTrue(Lead::sole()->isLocked());
+        Queue::assertNothingPushed();
     }
 
     public function test_lead_over_monthly_limit_is_stored_hidden_and_not_sent_to_webhook(): void

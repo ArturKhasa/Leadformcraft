@@ -26,6 +26,9 @@ final class Tariffs
     /** Лимит заявок считается за такие отрезки, начиная со старта тарифа. */
     public const int LEADS_PERIOD_DAYS = 30;
 
+    /** Код состояния «тариф не оплачен» — в config/tariffs.php его нет. */
+    public const string UNPAID = 'none';
+
     public function __construct(private readonly WebhookDispatcher $webhooks) {}
 
     /**
@@ -67,11 +70,27 @@ final class Tariffs
             : null;
     }
 
+    /**
+     * Действующий тариф. Бесплатный положен только первому пространству владельца:
+     * остальные без оплаты не принимают заявки и не создают формы.
+     */
     public function planOf(Workspace $workspace): Plan
     {
         $subscription = $this->activeSubscription($workspace);
 
-        return $subscription === null ? $this->free() : $this->plan($subscription->plan_code);
+        if ($subscription !== null) {
+            return $this->plan($subscription->plan_code);
+        }
+
+        return $workspace->isFirstOfOwner() ? $this->free() : $this->unpaid();
+    }
+
+    /**
+     * Состояние дополнительного пространства без оплаченного тарифа.
+     */
+    public function unpaid(): Plan
+    {
+        return new Plan(code: self::UNPAID, name: 'Без тарифа', position: 0, maxForms: 0, maxLeads: 0, price: 0);
     }
 
     /**
@@ -114,6 +133,10 @@ final class Tariffs
     public function formLimitMessage(Workspace $workspace): string
     {
         $plan = $this->planOf($workspace);
+
+        if ($plan->code === self::UNPAID) {
+            return 'Бесплатный тариф действует только в вашем первом пространстве. Чтобы создавать формы здесь, оплатите тариф в разделе «Тариф».';
+        }
 
         return "На тарифе «{$plan->name}» может быть не больше {$plan->maxForms} активных форм. Отправьте лишние в архив или повысьте тариф.";
     }

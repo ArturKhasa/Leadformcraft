@@ -48,8 +48,9 @@ Route::prefix('api')->group(function () {
         Route::get('/user', [AuthController::class, 'user']);
         Route::post('/logout', [AuthController::class, 'logout']);
 
-        // Первый шаг после регистрации: назвать пространство.
-        Route::post('/workspace', [WorkspaceController::class, 'store'])->name('workspace.store');
+        // Первое пространство создаётся сразу после регистрации, следующие — когда угодно.
+        Route::post('/workspace', [WorkspaceController::class, 'store'])->middleware('throttle:10,1')->name('workspace.store');
+        Route::post('/workspaces/{workspace}/switch', [WorkspaceController::class, 'switch'])->name('workspaces.switch');
 
         Route::middleware('workspace')->group(function () {
             Route::patch('/workspace', [WorkspaceController::class, 'update'])->middleware(AuthorizeWorkspaceAdmin::class)->name('workspace.update');

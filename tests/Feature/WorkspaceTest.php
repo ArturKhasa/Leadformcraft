@@ -48,15 +48,99 @@ class WorkspaceTest extends TestCase
         $this->assertSame(Workspace::sole()->id, Form::sole()->workspace_id);
     }
 
-    public function test_workspace_name_is_required_and_second_workspace_cannot_be_created(): void
+    public function test_workspace_name_is_required(): void
     {
         $user = User::factory()->withoutWorkspace()->create();
 
         $this->actingAs($user)->postJson('/api/workspace', ['name' => ''])->assertUnprocessable()->assertJsonValidationErrors('name');
-        $this->postJson('/api/workspace', ['name' => 'Первое'])->assertCreated();
-        $this->postJson('/api/workspace', ['name' => 'Второе'])->assertConflict();
 
-        $this->assertSame(['Первое'], Workspace::pluck('name')->all());
+        $this->assertDatabaseEmpty('workspaces');
+    }
+
+    public function test_user_creates_another_workspace_and_switches_between_them(): void
+    {
+        $user = User::factory()->create();
+        $first = $user->workspace;
+        $form = Form::factory()->for($user)->create();
+
+        $second = $this->actingAs($user)->postJson('/api/workspace', ['name' => 'Второе'])
+            ->assertCreated()
+            ->assertJsonPath('data.workspace.name', 'Второе')
+            ->assertJsonPath('data.role', 'admin')
+            ->assertJsonPath('data.workspaces', [
+                ['id' => $first->id, 'name' => $first->name, 'role' => 'admin'],
+                ['id' => Workspace::where('name', 'Второе')->sole()->id, 'name' => 'Второе', 'role' => 'admin'],
+            ])
+            ->json('data.workspace.id');
+
+        $this->assertSame($user->id, Workspace::findOrFail($second)->owner_id);
+
+        // В новом пространстве формы первого не видны даже автору.
+        $this->getJson('/api/forms')->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('totals.active', 0);
+        $this->getJson("/api/forms/{$form->id}")->assertForbidden();
+        $this->getJson('/api/workspace/users')->assertOk()->assertJsonCount(1, 'data');
+
+        $this->postJson("/api/workspaces/{$first->id}/switch")->assertOk()->assertJsonPath('data.workspace.id', $first->id);
+        $this->getJson('/api/forms')->assertOk()->assertJsonPath('data.0.id', $form->id);
+    }
+
+    public function test_user_cannot_switch_to_a_workspace_they_are_not_in(): void
+    {
+        $user = User::factory()->create();
+        $foreign = User::factory()->create()->workspace;
+
+        $this->actingAs($user)->postJson("/api/workspaces/{$foreign->id}/switch")->assertNotFound();
+
+        $this->assertNotSame($foreign->id, $user->refresh()->workspace_id);
+    }
+
+    public function test_page_opened_before_switching_workspace_cannot_write_to_the_new_one(): void
+    {
+        $user = User::factory()->create();
+        $first = $user->workspace_id;
+        $this->actingAs($user)->postJson('/api/workspace', ['name' => 'Второе'])->assertCreated();
+
+        $this->postJson('/api/forms', [], ['X-Workspace' => $first])->assertConflict()->assertJsonPath('code', 'workspace_changed');
+
+        $this->assertDatabaseEmpty('forms');
+    }
+
+    public function test_number_of_owned_workspaces_is_limited(): void
+    {
+        $user = User::factory()->create();
+        Workspace::factory()->count(Workspace::MAX_OWNED - 1)->create(['owner_id' => $user->id]);
+
+        $this->actingAs($user)->postJson('/api/workspace', ['name' => 'Лишнее'])->assertUnprocessable()->assertJsonValidationErrors('name');
+
+        $this->assertDatabaseMissing('workspaces', ['name' => 'Лишнее']);
+    }
+
+    public function test_member_who_created_own_workspace_keeps_member_role_in_the_team_list(): void
+    {
+        [$admin, $member] = $this->adminAndMember();
+        Form::factory()->for($member)->create();
+        $this->actingAs($member)->postJson('/api/workspace', ['name' => 'Своё'])->assertCreated()->assertJsonPath('data.role', 'admin');
+        $this->postJson('/api/forms')->assertCreated();
+
+        // Админ первого пространства видит его участником и не видит формы и названия других его пространств.
+        $list = $this->actingAs($admin)->getJson('/api/workspace/users')->assertOk();
+        $list->assertJsonPath('data.1.id', $member->id)->assertJsonPath('data.1.role', 'member')->assertJsonPath('data.1.formsCount', 1);
+        $list->assertJsonMissingPath('data.1.workspaces');
+        $this->assertStringNotContainsString('Своё', $list->getContent());
+    }
+
+    public function test_admin_cannot_reset_password_of_a_member_with_other_workspaces_or_demote_the_owner(): void
+    {
+        [$admin, $member, $workspace] = $this->adminAndMember();
+        $second = User::factory()->adminOf($workspace)->create();
+        $this->actingAs($member)->postJson('/api/workspace', ['name' => 'Своё'])->assertCreated();
+        $oldHash = $member->refresh()->password;
+
+        $this->actingAs($admin)->postJson("/api/workspace/users/{$member->id}/password")->assertUnprocessable()->assertJsonValidationErrors('user');
+        $this->assertSame($oldHash, $member->refresh()->password);
+
+        $this->actingAs($second)->patchJson("/api/workspace/users/{$admin->id}", ['role' => 'member'])->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->assertTrue($admin->refresh()->isAdmin());
     }
 
     public function test_only_admin_renames_workspace(): void

@@ -136,9 +136,9 @@ class FormController extends Controller
     {
         $user = $request->user();
 
-        return $user->isAdmin() && $owner !== 'mine'
-            ? Form::query()->where('workspace_id', $user->workspace_id)
-            : Form::query()->where('user_id', $user->id);
+        return Form::query()
+            ->where('workspace_id', $user->workspace_id)
+            ->unless($user->isAdmin() && $owner !== 'mine', fn (Builder $query) => $query->where('user_id', $user->id));
     }
 
     /**

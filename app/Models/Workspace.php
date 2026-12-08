@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -20,20 +22,61 @@ class Workspace extends Model
     /** @use HasFactory<WorkspaceFactory> */
     use HasFactory, HasUuids;
 
+    /** Сколько пространств может создать один пользователь. */
+    public const int MAX_OWNED = 10;
+
     /**
-     * @return HasMany<User, $this>
+     * @return BelongsTo<User, $this>
      */
-    public function users(): HasMany
+    public function owner(): BelongsTo
     {
-        return $this->hasMany(User::class);
+        return $this->belongsTo(User::class, 'owner_id');
     }
 
     /**
-     * @return HasMany<User, $this>
+     * @return HasMany<Membership, $this>
+     */
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(Membership::class);
+    }
+
+    /**
+     * Участники пространства.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function users(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'workspace_user');
+    }
+
+    /**
+     * @return HasMany<Membership, $this>
      */
     public function admins(): HasMany
     {
-        return $this->users()->where('role', WorkspaceRole::Admin);
+        return $this->memberships()->where('role', WorkspaceRole::Admin);
+    }
+
+    /**
+     * Первое пространство владельца: только в нём действует бесплатный тариф.
+     */
+    public function isFirstOfOwner(): bool
+    {
+        if ($this->owner_id === null) {
+            return true;
+        }
+
+        return self::query()->where('owner_id', $this->owner_id)->orderBy('created_at')->orderBy('id')->value('id') === $this->id;
+    }
+
+    /**
+     * Добавляет участника или меняет его роль.
+     */
+    public function addMember(User $user, WorkspaceRole $role): Membership
+    {
+        return $this->memberships()->updateOrCreate(['user_id' => $user->id], ['role' => $role]);
     }
 
     /**

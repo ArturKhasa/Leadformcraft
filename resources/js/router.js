@@ -44,7 +44,7 @@ const router = createRouter({
             meta: { public: true },
         },
         {
-            // Первый шаг после регистрации: назвать пространство
+            // Назвать пространство: первое — сразу после регистрации, следующие — из меню пространств
             path: '/workspace/new',
             name: 'workspace-setup',
             component: () => import('./pages/WorkspaceSetup.vue'),
@@ -108,12 +108,9 @@ router.beforeEach(async (to) => {
     }
 
     if (user && to.meta.requiresAuth) {
-        // Без пространства доступен только экран его создания — и наоборот.
+        // Без пространства доступен только экран его создания.
         if (!user.workspace && !to.meta.setup) {
             return { name: 'workspace-setup' };
-        }
-        if (user.workspace && to.meta.setup) {
-            return { name: 'home' };
         }
         if (to.meta.adminOnly && user.role !== 'admin') {
             return { name: 'home' };

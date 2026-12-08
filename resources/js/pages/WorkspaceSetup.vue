@@ -7,11 +7,15 @@ import FormField from '../components/FormField.vue';
 
 const router = useRouter();
 
+// Экран один на два случая: первое пространство после регистрации и ещё одно для действующего пользователя.
+const isAdditional = Boolean(auth.user?.workspace);
+
 const { fields, errors, message, submitting, submit } = useForm({ name: '' });
 
 async function onSubmit() {
     if (await submit(({ name }) => createWorkspace(name.trim()))) {
-        router.replace({ name: 'home' });
+        // Дополнительное пространство начинается с выбора тарифа: без него формы не создать.
+        router.replace({ name: isAdditional ? 'tariff' : 'home' });
     }
 }
 
@@ -22,8 +26,12 @@ async function onLogout() {
 </script>
 
 <template>
-    <AuthCard title="Как называется ваша компания?">
-        <p class="-mt-4 mb-6 text-neutral-600">
+    <AuthCard :title="isAdditional ? 'Новое пространство' : 'Как называется ваша компания?'">
+        <p v-if="isAdditional" class="-mt-4 mb-6 text-neutral-600">
+            У пространства свои формы, чат-боты, команда и тариф. Бесплатный тариф действует только в первом пространстве — в новом формы
+            заработают после оплаты тарифа.
+        </p>
+        <p v-else class="-mt-4 mb-6 text-neutral-600">
             Это название пространства: в нём будут ваши формы и чат-боты. Позже вы сможете добавить в него коллег.
         </p>
 
@@ -38,8 +46,13 @@ async function onLogout() {
         </form>
 
         <template #footer>
-            Вы вошли как {{ auth.user?.email }}.
-            <button type="button" class="font-semibold text-brand-700 underline" @click="onLogout">Выйти</button>
+            <template v-if="isAdditional">
+                <RouterLink :to="{ name: 'home' }" class="font-semibold text-brand-700 underline">Вернуться в «{{ auth.user.workspace.name }}»</RouterLink>
+            </template>
+            <template v-else>
+                Вы вошли как {{ auth.user?.email }}.
+                <button type="button" class="font-semibold text-brand-700 underline" @click="onLogout">Выйти</button>
+            </template>
         </template>
     </AuthCard>
 </template>

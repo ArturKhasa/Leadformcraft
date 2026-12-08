@@ -106,7 +106,10 @@ function cancelRequest() {
 function cancelSubscription() {
     const text =
         `Отказаться от тарифа «${tariff.value.plan.name}»?\n\n` +
-        `Сразу начнут действовать лимиты тарифа «${freePlan.value.name}». Деньги за неиспользованную часть периода не возвращаются.`;
+        (tariff.value.isFirst
+            ? `Сразу начнут действовать лимиты тарифа «${freePlan.value.name}». `
+            : 'Формы этого пространства сразу перестанут принимать заявки. ') +
+        'Деньги за неиспользованную часть периода не возвращаются.';
 
     if (confirm(text)) {
         return run(() => api.post('/workspace/tariff/cancel'), 'Не удалось отменить тариф.');
@@ -137,7 +140,12 @@ function limitText(value, one, few, many) {
                         <p class="mt-1 text-sm text-neutral-600">
                             <template v-if="tariff.subscription">
                                 Оплачен до {{ formatDate(tariff.subscription.expiresAt) }} — осталось {{ plural(tariff.subscription.daysLeft, 'день', 'дня', 'дней') }}.
-                                Потом включится «{{ freePlan.name }}».
+                                <template v-if="tariff.isFirst">Потом включится «{{ freePlan.name }}».</template>
+                                <template v-else>Потом формы перестанут принимать заявки, пока тариф не продлён.</template>
+                            </template>
+                            <template v-else-if="tariff.plan.code === 'none'">
+                                Бесплатный тариф «{{ freePlan.name }}» действует только в вашем первом пространстве. Здесь формы и заявки заработают после
+                                оплаты любого тарифа ниже.
                             </template>
                             <template v-else>Бесплатный, без срока действия.</template>
                         </p>

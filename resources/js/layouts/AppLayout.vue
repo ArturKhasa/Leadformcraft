@@ -1,7 +1,8 @@
 <script setup>
 import { useRouter } from 'vue-router';
-import { computed, ref } from 'vue';
-import { auth, isAdmin, logout } from '../auth';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { auth, isAdmin, logout, switchWorkspace } from '../auth';
+import { errorMessage } from '../lib/format';
 import AppLogo from '../components/AppLogo.vue';
 
 defineProps({
@@ -10,6 +11,52 @@ defineProps({
 
 const router = useRouter();
 const leaving = ref(false);
+
+// Меню пространств: переход между своими и создание нового.
+const menu = ref(null);
+const menuOpen = ref(false);
+const switching = ref(false);
+
+function closeOnOutside(event) {
+    if (menuOpen.value && !menu.value?.contains(event.target)) {
+        menuOpen.value = false;
+    }
+}
+
+function closeOnEscape(event) {
+    if (event.key === 'Escape' && menuOpen.value) {
+        menuOpen.value = false;
+        menu.value?.querySelector('button')?.focus();
+    }
+}
+
+onMounted(() => {
+    document.addEventListener('click', closeOnOutside);
+    document.addEventListener('keydown', closeOnEscape);
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', closeOnOutside);
+    document.removeEventListener('keydown', closeOnEscape);
+});
+
+async function onSwitch(workspace) {
+    if (switching.value || workspace.id === auth.user.workspace.id) {
+        menuOpen.value = false;
+        return;
+    }
+
+    switching.value = true;
+
+    try {
+        await switchWorkspace(workspace.id);
+        // Все разделы показывают данные пространства — загружаем приложение заново с его списка форм.
+        location.assign('/');
+    } catch (error) {
+        switching.value = false;
+        alert(errorMessage(error, 'Не удалось перейти в пространство.'));
+    }
+}
 
 const sections = computed(() => [
     { to: { name: 'home' }, label: 'Формы' },
@@ -51,10 +98,65 @@ async function onLogout() {
                     </RouterLink>
                 </nav>
                 <div class="flex items-center gap-4 text-sm">
-                    <span class="hidden text-right leading-tight md:block">
-                        <span class="block font-medium text-neutral-900">{{ auth.user?.workspace?.name }}</span>
-                        <span class="block text-xs text-neutral-500">{{ auth.user?.email }}</span>
-                    </span>
+                    <div ref="menu" class="relative">
+                        <button
+                            type="button"
+                            class="flex items-center gap-2 rounded-md px-2 py-1 text-right leading-tight hover:bg-neutral-100"
+                            aria-haspopup="true"
+                            :aria-expanded="menuOpen"
+                            aria-controls="workspace-menu"
+                            @click="menuOpen = !menuOpen"
+                        >
+                            <span>
+                                <span class="block max-w-40 truncate font-medium text-neutral-900 sm:max-w-56">{{ auth.user?.workspace?.name }}</span>
+                                <span class="hidden text-xs text-neutral-500 md:block">{{ auth.user?.email }}</span>
+                            </span>
+                            <svg viewBox="0 0 20 20" class="size-4 shrink-0 text-neutral-500" fill="currentColor" aria-hidden="true">
+                                <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
+                            </svg>
+                            <span class="sr-only">Сменить пространство</span>
+                        </button>
+
+                        <div
+                            v-show="menuOpen"
+                            id="workspace-menu"
+                            class="absolute right-0 z-30 mt-2 w-72 rounded-lg border border-neutral-200 bg-white py-2 text-left shadow-lg"
+                        >
+                            <p class="px-4 pb-1 text-xs text-neutral-500">Ваши пространства</p>
+                            <ul>
+                                <li v-for="workspace in auth.user?.workspaces ?? []" :key="workspace.id">
+                                    <button
+                                        type="button"
+                                        class="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-neutral-100 disabled:opacity-60"
+                                        :aria-current="workspace.id === auth.user.workspace.id ? 'true' : undefined"
+                                        :disabled="switching"
+                                        @click="onSwitch(workspace)"
+                                    >
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate font-medium text-neutral-900">{{ workspace.name }}</span>
+                                            <span class="block text-xs text-neutral-500">{{ workspace.role === 'admin' ? 'Админ' : 'Пользователь' }}</span>
+                                        </span>
+                                        <svg
+                                            v-if="workspace.id === auth.user.workspace.id"
+                                            viewBox="0 0 20 20"
+                                            class="size-5 shrink-0 text-brand-600"
+                                            fill="currentColor"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.8 3.8 6.8-6.8a1 1 0 0 1 1.4 0Z" />
+                                        </svg>
+                                    </button>
+                                </li>
+                            </ul>
+                            <RouterLink
+                                :to="{ name: 'workspace-setup' }"
+                                class="mt-1 block border-t border-neutral-200 px-4 pt-3 pb-1 font-medium text-brand-700 hover:text-brand-800"
+                                @click="menuOpen = false"
+                            >
+                                Создать пространство
+                            </RouterLink>
+                        </div>
+                    </div>
                     <button type="button" :disabled="leaving" class="btn" @click="onLogout">Выйти</button>
                 </div>
             </div>
