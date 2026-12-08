@@ -264,25 +264,15 @@
         <p>По каждой отправке сохраняется журнал доставки: видно, что ушло, что ответил сервер и когда. Проблему легко найти и устранить.</p>
 
         <x-slot:picture>
-            <x-landing.phone label="Журнал доставки вебхуков: две успешные отправки и одна с ошибкой">
-                <div class="border-b border-neutral-200 px-4 py-2 text-sm font-semibold">Журнал доставки</div>
-                <div class="flex flex-col gap-3 bg-neutral-50 px-3 py-3">
-                    @foreach ([
-                        ['lead.completed', '200', 'bg-green-100 text-green-800', '16:34, 120 мс'],
-                        ['lead.missed', '200', 'bg-green-100 text-green-800', '16:35, 98 мс'],
-                        ['lead.completed', '500', 'bg-red-100 text-red-800', '16:41, повтор через 1 мин'],
-                    ] as [$deliveryEvent, $deliveryCode, $deliveryBadge, $deliveryNote])
-                        <div class="flex flex-col gap-1.5 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="font-mono text-xs font-semibold">{{ $deliveryEvent }}</span>
-                                <span class="rounded-full px-2 py-0.5 text-[0.65rem] font-semibold {{ $deliveryBadge }}">{{ $deliveryCode }}</span>
-                            </div>
-                            <span class="truncate font-mono text-[0.65rem] text-neutral-500">POST https://crm.example.ru/hook</span>
-                            <span class="text-[0.65rem] text-neutral-500">{{ $deliveryNote }}</span>
-                        </div>
-                    @endforeach
-                </div>
-            </x-landing.phone>
+            <img
+                src="/images/integrations.webp"
+                alt="Сервисы для интеграции: уведомления VK, электронная почта, Bitrix24, amoCRM, Calltouch, Webhooks, Senler, пиксель VK Рекламы, Яндекс Метрика"
+                width="510"
+                height="1419"
+                loading="lazy"
+                decoding="async"
+                class="h-auto w-60 max-w-full shrink-0"
+            >
         </x-slot:picture>
     </x-landing.feature>
 
