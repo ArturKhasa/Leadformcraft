@@ -90,7 +90,7 @@
         {{-- Рекламные метки из адреса лендинга дописываются к ссылкам в сервис: регистрация сохранит их в аккаунте --}}
         <script>
             (function () {
-                var keys = ['utm_source', 'utm_medium', 'utm_campaign'];
+                var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'yclid'];
                 var params = new URLSearchParams(location.search);
                 var fresh = {};
                 var utm = {};

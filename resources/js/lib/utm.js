@@ -5,7 +5,8 @@
  */
 
 const STORAGE_KEY = 'signup_utm';
-const KEYS = ['utm_source', 'utm_medium', 'utm_campaign'];
+// yclid — id клика в Яндекс Директе: по нему Метрика связывает регистрацию с рекламой
+const KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'yclid'];
 
 /** Запоминает метки из адреса. Новый набор меток заменяет прежний целиком; адрес без меток ничего не стирает. */
 export function rememberUtm(query) {
@@ -54,4 +55,14 @@ export function forgetUtm() {
     } catch {
         // Нечего стирать.
     }
+}
+
+/**
+ * ClientID посетителя в Яндекс Метрике. Счётчик стоит на лендинге и пишет его в куку _ym_uid
+ * для всего домена, поэтому она видна и здесь, на поддомене приложения.
+ */
+export function metrikaClientId() {
+    const match = document.cookie.match(/(?:^|;\s*)_ym_uid=(\d+)/);
+
+    return match ? { ym_client_id: match[1] } : {};
 }

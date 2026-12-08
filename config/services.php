@@ -69,6 +69,14 @@ return [
     // Счётчик Яндекс Метрики на лендинге; ставится только в production. Пустое значение отключает счётчик.
     'yandex_metrika' => [
         'counter_id' => env('YANDEX_METRIKA_COUNTER_ID', '114910094'),
+        // OAuth-токен с правом metrika:write: им сервер загружает офлайн-конверсии. Без токена они не отправляются.
+        'token' => env('YANDEX_METRIKA_TOKEN'),
+        'api_url' => env('YANDEX_METRIKA_API_URL', 'https://api-metrika.yandex.net'),
+        // Идентификаторы целей типа «JavaScript-событие» в счётчике
+        'goals' => [
+            'registration' => 'registration',
+            'purchase' => 'tariff_purchase',
+        ],
     ],
 
 ];

@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Enums\LeadStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\WebhookEvent;
+use App\Jobs\SendMetrikaConversion;
 use App\Models\Form;
 use App\Models\Lead;
 use App\Models\Payment;
@@ -204,6 +205,11 @@ final class Tariffs
 
         return DB::transaction(function () use ($payment, $plan): Subscription {
             $payment->update(['status' => PaymentStatus::Paid, 'paid_at' => now()]);
+
+            // Переход на другой тариф, целиком покрытый остатком прежнего, покупкой не считается
+            if ($payment->amount > 0 && $payment->user !== null) {
+                SendMetrikaConversion::dispatchFor($payment->user, 'purchase', $payment->amount);
+            }
 
             return $this->activate($payment->workspace, $plan, $payment->period_days);
         });

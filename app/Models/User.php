@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'utm_source', 'utm_medium', 'utm_campaign'])]
+#[Fillable(['name', 'email', 'password', 'utm_source', 'utm_medium', 'utm_campaign', 'ym_client_id', 'yclid'])]
 // workspace_id (пространство, в котором пользователь работает сейчас) меняется только явным кодом, не массовым заполнением
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable

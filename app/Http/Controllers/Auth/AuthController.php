@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Jobs\SendMetrikaConversion;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,9 @@ class AuthController extends Controller
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
 
-        $user = User::create([...$data, ...$this->utmTags($request)]);
+        $user = User::create([...$data, ...$this->utmTags($request), ...$this->visitIds($request)]);
+
+        SendMetrikaConversion::dispatchFor($user, 'registration');
 
         Auth::login($user);
         $request->session()->regenerate();
@@ -48,6 +51,25 @@ class AuthController extends Controller
         }
 
         return $tags;
+    }
+
+    /**
+     * Ids that let Yandex Metrika match the user to a visit: the visitor's ClientID and the Direct click id.
+     * Both are plain numbers; anything else is dropped.
+     *
+     * @return array{ym_client_id: string|null, yclid: string|null}
+     */
+    private function visitIds(Request $request): array
+    {
+        $ids = [];
+
+        foreach (['ym_client_id', 'yclid'] as $key) {
+            $value = $request->input($key);
+
+            $ids[$key] = is_string($value) && preg_match('/^\d{1,32}$/', $value) === 1 ? $value : null;
+        }
+
+        return $ids;
     }
 
     public function login(Request $request): JsonResponse
