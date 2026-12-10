@@ -15,9 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->preventRequestForgery(except: ['api/public/*']);
         $middleware->alias(['workspace' => EnsureUserHasWorkspace::class]);
+        // Страницу входа отдаёт Vue Router, именованного маршрута login нет.
+        $middleware->redirectGuestsTo('/login');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+            // Счёт на оплату открывают в браузере как страницу: ему нужны обычные ответы, а не JSON.
+            fn (Request $request) => ($request->is('api/*') && ! $request->routeIs('workspace.tariff.payments.invoice')) || $request->expectsJson(),
         );
     })->create();

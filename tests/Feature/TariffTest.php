@@ -440,6 +440,7 @@ class TariffTest extends TestCase
         $invoice = Payment::factory()->for($admin->workspace)->create(['invoice_number' => 1, 'buyer' => ['name' => 'ООО «Ромашка»', 'inn' => '7707083893']]);
         $online = Payment::factory()->for($admin->workspace)->create();
 
+        $this->get("/api/workspace/tariff/payments/{$invoice->id}/invoice")->assertRedirect('/login');
         $this->actingAs($admin)->get("/api/workspace/tariff/payments/{$online->id}/invoice")->assertNotFound();
         $this->actingAs($member)->get("/api/workspace/tariff/payments/{$invoice->id}/invoice")->assertForbidden();
         $this->actingAs(User::factory()->create())->get("/api/workspace/tariff/payments/{$invoice->id}/invoice")->assertNotFound();
