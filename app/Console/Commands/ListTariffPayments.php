@@ -28,7 +28,7 @@ class ListTariffPayments extends Command
         }
 
         $this->table(
-            ['Запрос', 'Пространство', 'Кто запросил', 'Тариф', 'Дней', 'Сумма, ₽', 'Создан'],
+            ['Запрос', 'Пространство', 'Кто запросил', 'Тариф', 'Дней', 'Сумма, ₽', 'Счёт', 'Создан'],
             $payments->map(fn (Payment $payment): array => [
                 $payment->id,
                 $payment->workspace->name,
@@ -36,6 +36,7 @@ class ListTariffPayments extends Command
                 $payment->plan_code,
                 $payment->period_days,
                 $payment->amount,
+                $payment->invoice_number === null ? '—' : "{$payment->invoiceLabel()}, ИНН {$payment->buyer['inn']}",
                 $payment->created_at->format('d.m.Y H:i'),
             ]),
         );

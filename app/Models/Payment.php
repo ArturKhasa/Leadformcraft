@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Запрос пространства на оплату тарифа и его судьба: ожидает, оплачен, отменён.
  */
-#[Fillable(['user_id', 'plan_code', 'period_days', 'amount', 'status', 'paid_at'])]
+#[Fillable(['user_id', 'plan_code', 'period_days', 'amount', 'status', 'paid_at', 'invoice_number', 'buyer'])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
@@ -29,7 +29,17 @@ class Payment extends Model
             'period_days' => 'integer',
             'amount' => 'integer',
             'paid_at' => 'datetime',
+            'invoice_number' => 'integer',
+            'buyer' => 'array',
         ];
+    }
+
+    /**
+     * Номер счёта, как он печатается: «ЛФ-12». Null — запрос оплачивается не по счёту.
+     */
+    public function invoiceLabel(): ?string
+    {
+        return $this->invoice_number === null ? null : config('tariffs.invoice.number_prefix').$this->invoice_number;
     }
 
     /**

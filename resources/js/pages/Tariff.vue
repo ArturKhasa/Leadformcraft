@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import { auth } from '../auth';
@@ -21,6 +21,10 @@ const busy = ref(false);
 const checking = ref(false);
 const route = useRoute();
 const router = useRouter();
+const invoicePlan = ref(null);
+const invoiceDialog = ref(null);
+const invoiceError = ref('');
+const buyer = reactive({ name: '', inn: '', kpp: '', address: '' });
 let checkTimer = null;
 
 const periods = computed(() => tariff.value?.plans[1]?.prices.map((price) => ({ days: price.days, discount: price.discountPercent })) ?? []);
@@ -97,6 +101,41 @@ function request(plan) {
             window.location.assign(data.data.confirmationUrl);
         }
     }, 'Не удалось создать запрос на оплату.');
+}
+
+/** Счёт для юрлица или ИП: реквизиты плательщика подставляются из прошлого счёта. */
+async function openInvoice(plan) {
+    Object.assign(buyer, { name: '', inn: '', kpp: '', address: '', ...tariff.value.billingDetails });
+    invoicePlan.value = plan;
+    invoiceError.value = '';
+    await nextTick();
+    invoiceDialog.value.showModal();
+}
+
+async function requestInvoice() {
+    if (busy.value) {
+        return;
+    }
+
+    busy.value = true;
+    invoiceError.value = '';
+
+    try {
+        await api.post('/workspace/tariff/payments', {
+            plan: invoicePlan.value.code,
+            days: days.value,
+            byInvoice: true,
+            buyer: { name: buyer.name, inn: buyer.inn.trim(), kpp: buyer.kpp.trim() || null, address: buyer.address || null },
+        });
+        invoiceDialog.value.close();
+        await load();
+        await nextTick();
+        document.getElementById('pending-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (error) {
+        invoiceError.value = errorMessage(error, 'Не удалось выставить счёт.');
+    } finally {
+        busy.value = false;
+    }
 }
 
 function cancelRequest() {
@@ -177,6 +216,10 @@ function limitText(value, one, few, many) {
                     {{ formatMoney(tariff.pendingPayment.amount) }}
                 </h2>
                 <p v-if="checking" class="mt-2 text-sm text-neutral-700">Проверяем оплату — это занимает несколько секунд…</p>
+                <p v-else-if="tariff.pendingPayment.invoiceUrl" class="mt-2 text-sm text-neutral-700">
+                    Счёт № {{ tariff.pendingPayment.invoiceNumber }} выставлен. Оплатите его с расчётного счёта и укажите номер счёта в назначении платежа —
+                    тариф включится, когда деньги поступят: обычно на следующий рабочий день.
+                </p>
                 <p v-else-if="tariff.pendingPayment.confirmationUrl" class="mt-2 text-sm text-neutral-700">
                     Оплата по СБП: откроется страница с QR-кодом и выбором банка. Тариф включится сразу после оплаты.
                 </p>
@@ -187,6 +230,7 @@ function limitText(value, one, few, many) {
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
                     <a v-if="tariff.pendingPayment.confirmationUrl" :href="tariff.pendingPayment.confirmationUrl" class="btn btn-primary">Оплатить по СБП</a>
+                    <a v-if="tariff.pendingPayment.invoiceUrl" :href="tariff.pendingPayment.invoiceUrl" target="_blank" class="btn btn-primary">Открыть счёт</a>
                     <button type="button" class="btn" :disabled="busy" @click="cancelRequest">Отменить запрос</button>
                 </div>
             </section>
@@ -258,10 +302,22 @@ function limitText(value, one, few, many) {
                         >
                             {{ isCurrent(plan) ? 'Продлить' : 'Подключить' }}
                         </button>
+                        <button
+                            v-if="tariff.canManage && tariff.invoiceEnabled && priceOf(plan).amountDue > 0"
+                            type="button"
+                            class="mt-2 text-sm text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                            :disabled="busy"
+                            @click="openInvoice(plan)"
+                        >
+                            Оплатить по счёту
+                        </button>
                     </li>
                 </ul>
 
-                <p class="mt-4 text-sm text-neutral-600">
+                <p v-if="tariff.canManage && tariff.invoiceEnabled" class="mt-4 text-sm text-neutral-600">
+                    Юрлицам и ИП: «Оплатить по счёту» сразу формирует счёт на оплату с расчётного счёта.
+                </p>
+                <p class="mt-2 text-sm text-neutral-600">
                     Без оплаты действует тариф «{{ freePlan.name }}»: {{ limitText(freePlan.maxForms, 'активная форма', 'активные формы', 'активных форм') }} и
                     {{ limitText(freePlan.maxLeads, 'заявка', 'заявки', 'заявок') }} за 30 дней.
                 </p>
@@ -284,7 +340,17 @@ function limitText(value, one, few, many) {
                         <tbody class="divide-y divide-neutral-200">
                             <tr v-for="payment in tariff.payments" :key="payment.id">
                                 <td class="px-5 py-3 text-neutral-700">{{ formatDate(payment.paidAt ?? payment.createdAt) }}</td>
-                                <td class="px-3 py-3 font-medium text-neutral-900">{{ payment.planName }}</td>
+                                <td class="px-3 py-3 font-medium text-neutral-900">
+                                    {{ payment.planName }}
+                                    <a
+                                        v-if="payment.invoiceUrl"
+                                        :href="payment.invoiceUrl"
+                                        target="_blank"
+                                        class="block text-xs font-normal text-brand-700 underline underline-offset-2"
+                                    >
+                                        Счёт № {{ payment.invoiceNumber }}
+                                    </a>
+                                </td>
                                 <td class="px-3 py-3 text-neutral-700">{{ plural(payment.periodDays, 'день', 'дня', 'дней') }}</td>
                                 <td class="px-3 py-3 text-right text-neutral-900 tabular-nums">{{ formatMoney(payment.amount) }}</td>
                                 <td class="px-5 py-3">
@@ -297,6 +363,44 @@ function limitText(value, one, few, many) {
                     </table>
                 </div>
             </section>
+
+            <dialog
+                ref="invoiceDialog"
+                class="m-auto w-full max-w-md rounded-xl p-6 backdrop:bg-neutral-950/50"
+                aria-labelledby="invoice-title"
+                @close="invoicePlan = null"
+            >
+                <form v-if="invoicePlan" @submit.prevent="requestInvoice">
+                    <h2 id="invoice-title" class="text-xl font-bold text-neutral-950">Счёт на оплату</h2>
+                    <p class="mt-1 text-sm text-neutral-600">
+                        «{{ invoicePlan.name }}» на {{ days }} дней — {{ formatMoney(priceOf(invoicePlan).amountDue) }}. Укажите, на кого выставить счёт.
+                    </p>
+
+                    <label for="buyer-name" class="label mt-4">Название организации или ИП</label>
+                    <input id="buyer-name" v-model="buyer.name" class="input" maxlength="255" placeholder="ООО «Ромашка»" autocomplete="organization" required />
+
+                    <div class="mt-3 grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="buyer-inn" class="label">ИНН</label>
+                            <input id="buyer-inn" v-model="buyer.inn" class="input" inputmode="numeric" pattern="\d{10}|\d{12}" title="10 или 12 цифр" required />
+                        </div>
+                        <div>
+                            <label for="buyer-kpp" class="label">КПП <span class="font-normal text-neutral-500">— если есть</span></label>
+                            <input id="buyer-kpp" v-model="buyer.kpp" class="input" inputmode="numeric" pattern="\d{9}" title="9 цифр" />
+                        </div>
+                    </div>
+
+                    <label for="buyer-address" class="label mt-3">Юридический адрес <span class="font-normal text-neutral-500">— необязательно</span></label>
+                    <input id="buyer-address" v-model="buyer.address" class="input" maxlength="500" autocomplete="street-address" />
+
+                    <p v-if="invoiceError" role="alert" class="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ invoiceError }}</p>
+
+                    <div class="mt-5 flex flex-wrap justify-end gap-2">
+                        <button type="button" class="btn" @click="invoiceDialog.close()">Отмена</button>
+                        <button type="submit" class="btn btn-primary" :disabled="busy">Выставить счёт</button>
+                    </div>
+                </form>
+            </dialog>
         </template>
     </AppLayout>
 </template>

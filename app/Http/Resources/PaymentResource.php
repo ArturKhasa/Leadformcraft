@@ -27,6 +27,8 @@ class PaymentResource extends JsonResource
             'createdAt' => $this->created_at,
             'paidAt' => $this->paid_at,
             'confirmationUrl' => $this->status === PaymentStatus::Pending ? $this->confirmation_url : null,
+            'invoiceNumber' => $this->invoiceLabel(),
+            'invoiceUrl' => $this->invoice_number === null ? null : route('workspace.tariff.payments.invoice', $this->id),
         ];
     }
 }

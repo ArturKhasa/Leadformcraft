@@ -12,6 +12,7 @@ use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Support\Tariffs\Invoices;
 use App\Support\Tariffs\Tariffs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -359,6 +360,119 @@ class TariffTest extends TestCase
         $payment = Payment::factory()->create();
 
         $this->artisan('tariffs:payments')->expectsOutputToContain($payment->id)->assertSuccessful();
+    }
+
+    private function enableInvoices(): void
+    {
+        config(['tariffs.invoice' => [
+            ...config('tariffs.invoice'),
+            'name' => 'ИП ИВАНОВ ИВАН ИВАНОВИЧ',
+            'inn' => '500100732259',
+            'address' => 'г Москва',
+            'bank' => 'АО «Тестбанк»',
+            'bik' => '044525000',
+            'correspondent_account' => '30101810100000000000',
+            'account' => '40802810000000000001',
+        ]]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function invoiceRequest(array $buyer = []): array
+    {
+        return [
+            'plan' => 'start',
+            'days' => 30,
+            'byInvoice' => true,
+            'buyer' => ['name' => 'ООО «Ромашка»', 'inn' => '7707083893', 'kpp' => '770701001', 'address' => 'г Казань', ...$buyer],
+        ];
+    }
+
+    public function test_admin_gets_numbered_invoice_instead_of_online_payment(): void
+    {
+        $this->enableInvoices();
+        $this->enableYooKassa();
+        Http::fake();
+        $admin = User::factory()->create();
+        Payment::factory()->create(['invoice_number' => 4]);
+
+        $response = $this->actingAs($admin)->postJson('/api/workspace/tariff/payments', $this->invoiceRequest());
+
+        $payment = Payment::query()->where('workspace_id', $admin->workspace->id)->sole();
+        $response->assertCreated()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.invoiceNumber', 'ЛФ-5')
+            ->assertJsonPath('data.invoiceUrl', route('workspace.tariff.payments.invoice', $payment->id))
+            ->assertJsonPath('data.confirmationUrl', null);
+        Http::assertNothingSent();
+        $this->assertSame('free', $this->tariffs()->planOf($admin->workspace)->code);
+
+        $this->getJson('/api/workspace/tariff')
+            ->assertJsonPath('invoiceEnabled', true)
+            ->assertJsonPath('billingDetails', ['name' => 'ООО «Ромашка»', 'inn' => '7707083893', 'kpp' => '770701001', 'address' => 'г Казань']);
+    }
+
+    public function test_invoice_page_shows_seller_buyer_service_and_amount_in_words(): void
+    {
+        $this->enableInvoices();
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->postJson('/api/workspace/tariff/payments', $this->invoiceRequest(['name' => 'ООО <Ромашка>', 'kpp' => null]));
+        $payment = Payment::query()->sole();
+
+        $this->get("/api/workspace/tariff/payments/{$payment->id}/invoice")
+            ->assertOk()
+            ->assertSeeText('Счет на оплату № ЛФ-1 от '.now('Europe/Moscow')->format('j'))
+            ->assertSeeText('ИП ИВАНОВ ИВАН ИВАНОВИЧ, ИНН 500100732259, г Москва')
+            ->assertSeeText('40802810000000000001')
+            ->assertSeeText('ООО <Ромашка>, ИНН 7707083893, г Казань')
+            ->assertDontSee('ООО <Ромашка>', false)
+            ->assertSeeText('Доступ к сервису Leadformcraft')
+            ->assertSeeText('790,00')
+            ->assertSeeText('Семьсот девяносто рублей');
+    }
+
+    public function test_invoice_page_is_closed_to_members_other_workspaces_and_online_payments(): void
+    {
+        $this->enableInvoices();
+        $admin = User::factory()->create();
+        $member = User::factory()->member($admin->workspace)->create();
+        $invoice = Payment::factory()->for($admin->workspace)->create(['invoice_number' => 1, 'buyer' => ['name' => 'ООО «Ромашка»', 'inn' => '7707083893']]);
+        $online = Payment::factory()->for($admin->workspace)->create();
+
+        $this->actingAs($admin)->get("/api/workspace/tariff/payments/{$online->id}/invoice")->assertNotFound();
+        $this->actingAs($member)->get("/api/workspace/tariff/payments/{$invoice->id}/invoice")->assertForbidden();
+        $this->actingAs(User::factory()->create())->get("/api/workspace/tariff/payments/{$invoice->id}/invoice")->assertNotFound();
+    }
+
+    public function test_invoice_request_rejects_bad_requisites_and_is_unavailable_without_seller_requisites(): void
+    {
+        config(['tariffs.invoice.account' => null]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)->postJson('/api/workspace/tariff/payments', $this->invoiceRequest())
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['byInvoice']);
+
+        $this->enableInvoices();
+
+        $this->postJson('/api/workspace/tariff/payments', $this->invoiceRequest(['name' => '', 'inn' => '77070838', 'kpp' => '12']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['buyer.name', 'buyer.inn', 'buyer.kpp']);
+        $this->postJson('/api/workspace/tariff/payments', ['plan' => 'start', 'days' => 30, 'byInvoice' => true])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['buyer']);
+
+        $this->assertDatabaseEmpty('payments');
+    }
+
+    public function test_invoice_amount_in_words_declines_rubles(): void
+    {
+        $invoices = app(Invoices::class);
+
+        $this->assertSame('Один рубль', $invoices->amountInWords(1));
+        $this->assertSame('Двадцать два рубля', $invoices->amountInWords(22));
+        $this->assertSame('Одиннадцать тысяч рублей', $invoices->amountInWords(11000));
     }
 
     private function enableYooKassa(): void

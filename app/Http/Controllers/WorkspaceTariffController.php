@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Http\Resources\PaymentResource;
 use App\Models\Payment;
 use App\Models\Workspace;
+use App\Support\Tariffs\Invoices;
 use App\Support\Tariffs\Plan;
 use App\Support\Tariffs\Tariffs;
 use App\Support\Tariffs\YooKassa;
@@ -13,11 +14,17 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 use Throwable;
 
 class WorkspaceTariffController extends Controller
 {
-    public function __construct(private readonly Tariffs $tariffs, private readonly YooKassa $yooKassa) {}
+    public function __construct(
+        private readonly Tariffs $tariffs,
+        private readonly YooKassa $yooKassa,
+        private readonly Invoices $invoices,
+    ) {}
 
     /**
      * Тариф пространства, расход лимитов и цены. Платежи видит только админ.
@@ -52,6 +59,8 @@ class WorkspaceTariffController extends Controller
             'pendingPayment' => ($pending = $payments->firstWhere('status', PaymentStatus::Pending)) ? new PaymentResource($pending) : null,
             'payments' => PaymentResource::collection($payments),
             'paymentContact' => config('tariffs.payment_contact'),
+            'invoiceEnabled' => $this->invoices->isEnabled(),
+            'billingDetails' => $user->isAdmin() ? $workspace->billing_details : null,
             'canManage' => $user->isAdmin(),
             // Бесплатный тариф после окончания оплаты включается только в первом пространстве владельца
             'isFirst' => $workspace->isFirstOfOwner(),
@@ -60,14 +69,35 @@ class WorkspaceTariffController extends Controller
 
     /**
      * Админ выбирает тариф и срок: создаётся запрос на оплату, прежний неоплаченный отменяется.
-     * С подключённой ЮKassa в ответе приходит ссылка на оплату по СБП.
+     * С подключённой ЮKassa в ответе приходит ссылка на оплату по СБП, а с byInvoice — ссылка на счёт для юрлица или ИП.
      */
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
             'plan' => ['required', Rule::in($this->tariffs->plans()->reject->isFree()->keys())],
             'days' => ['required', 'integer', Rule::in(array_keys(config('tariffs.periods')))],
+            'byInvoice' => ['sometimes', 'boolean'],
+            'buyer' => ['required_if_accepted:byInvoice', 'array'],
+            'buyer.name' => ['required_if_accepted:byInvoice', 'string', 'max:255'],
+            'buyer.inn' => ['required_if_accepted:byInvoice', 'string', 'regex:/^(\d{10}|\d{12})$/'],
+            'buyer.kpp' => ['nullable', 'string', 'regex:/^\d{9}$/'],
+            'buyer.address' => ['nullable', 'string', 'max:500'],
+        ], [
+            'buyer.inn.regex' => 'В ИНН должно быть 10 цифр (организация) или 12 (ИП).',
+            'buyer.kpp.regex' => 'В КПП должно быть 9 цифр.',
+        ], [
+            'buyer' => 'реквизиты',
+            'buyer.name' => 'название',
+            'buyer.inn' => 'ИНН',
+            'buyer.kpp' => 'КПП',
+            'buyer.address' => 'адрес',
         ]);
+
+        $byInvoice = $request->boolean('byInvoice');
+
+        if ($byInvoice && ! $this->invoices->isEnabled()) {
+            throw ValidationException::withMessages(['byInvoice' => 'Оплата по счёту пока недоступна.']);
+        }
 
         $workspace = $request->user()->workspace;
         $quote = $this->tariffs->quote($workspace, $this->tariffs->plan($data['plan']), (int) $data['days']);
@@ -88,6 +118,8 @@ class WorkspaceTariffController extends Controller
         if ($payment->amount === 0) {
             // Остаток прежнего тарифа покрыл цену целиком — платить нечего.
             $this->tariffs->confirm($payment);
+        } elseif ($byInvoice) {
+            $this->invoices->issue($payment->setRelation('workspace', $workspace), $data['buyer']);
         } elseif ($this->yooKassa->isEnabled()) {
             try {
                 $this->yooKassa->start($payment, url("/tariff?payment={$payment->id}"));
@@ -120,6 +152,16 @@ class WorkspaceTariffController extends Controller
         }
 
         return new PaymentResource($payment);
+    }
+
+    /**
+     * Счёт на оплату — страница для печати и сохранения в PDF. Остаётся доступной и после оплаты или отмены.
+     */
+    public function invoice(Request $request, string $payment): View
+    {
+        $payment = $request->user()->workspace->payments()->whereNotNull('invoice_number')->findOrFail($payment);
+
+        return view('invoice', ['invoice' => $this->invoices->data($payment)]);
     }
 
     /**

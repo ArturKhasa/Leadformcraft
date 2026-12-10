@@ -52,4 +52,28 @@ return [
 
     'payment_contact' => env('TARIFFS_PAYMENT_CONTACT'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Счёт на оплату для юрлиц и ИП
+    |--------------------------------------------------------------------------
+    |
+    | Реквизиты получателя платежа. Пока не заданы name и account, оплата по
+    | счёту на странице тарифа скрыта. Поступление денег подтверждает команда
+    | tariffs:confirm.
+    |
+    */
+
+    'invoice' => [
+        'name' => env('TARIFFS_INVOICE_NAME'),
+        'inn' => env('TARIFFS_INVOICE_INN'),
+        'address' => env('TARIFFS_INVOICE_ADDRESS'),
+        'bank' => env('TARIFFS_INVOICE_BANK'),
+        'bik' => env('TARIFFS_INVOICE_BIK'),
+        'correspondent_account' => env('TARIFFS_INVOICE_CORRESPONDENT_ACCOUNT'),
+        'account' => env('TARIFFS_INVOICE_ACCOUNT'),
+        'number_prefix' => env('TARIFFS_INVOICE_NUMBER_PREFIX', 'ЛФ-'),
+        'item' => env('TARIFFS_INVOICE_ITEM', 'Доступ к сервису Leadformcraft'),
+        'vat' => env('TARIFFS_INVOICE_VAT', 'Без НДС'),
+    ],
+
 ];

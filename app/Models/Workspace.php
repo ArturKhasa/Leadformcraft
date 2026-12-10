@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * Пространство — компания или команда, в которой пользователи работают вместе.
  */
-#[Fillable(['name'])]
+#[Fillable(['name', 'billing_details'])]
 class Workspace extends Model
 {
     /** @use HasFactory<WorkspaceFactory> */
@@ -24,6 +24,16 @@ class Workspace extends Model
 
     /** Сколько пространств может создать один пользователь. */
     public const int MAX_OWNED = 10;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'billing_details' => 'array',
+        ];
+    }
 
     /**
      * @return BelongsTo<User, $this>
