@@ -57,6 +57,12 @@ return [
         'launch_max_age' => (int) env('VK_LAUNCH_MAX_AGE', 86400),
     ],
 
+    // DaData подставляет в счёт реквизиты плательщика по ИНН. Без ключа их вводят вручную.
+    'dadata' => [
+        'token' => env('DADATA_TOKEN'),
+        'api_url' => env('DADATA_API_URL', 'https://suggestions.dadata.ru/suggestions/api/4_1/rs/'),
+    ],
+
     // ЮKassa принимает оплату тарифов по СБП. Без ключей оплата подтверждается вручную: tariffs:confirm
     'yookassa' => [
         'shop_id' => env('YOOKASSA_SHOP_ID'),

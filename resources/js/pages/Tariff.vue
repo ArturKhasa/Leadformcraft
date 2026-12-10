@@ -25,6 +25,7 @@ const invoicePlan = ref(null);
 const invoiceDialog = ref(null);
 const invoiceError = ref('');
 const buyer = reactive({ name: '', inn: '', kpp: '', address: '' });
+const lookup = reactive({ busy: false, note: '', found: false });
 let checkTimer = null;
 
 const periods = computed(() => tariff.value?.plans[1]?.prices.map((price) => ({ days: price.days, discount: price.discountPercent })) ?? []);
@@ -107,14 +108,43 @@ function request(plan) {
 /** Счёт для юрлица или ИП: реквизиты плательщика подставляются из прошлого счёта. */
 async function openInvoice(plan) {
     Object.assign(buyer, { name: '', inn: '', kpp: '', address: '', ...tariff.value.billingDetails });
+    Object.assign(lookup, { busy: false, note: '', found: false });
     invoicePlan.value = plan;
     invoiceError.value = '';
     await nextTick();
     invoiceDialog.value.showModal();
 }
 
+/** Как только введён ИНН целиком, остальные реквизиты подставляются из ЕГРЮЛ/ЕГРИП. */
+async function findCompany() {
+    const inn = buyer.inn.trim();
+
+    Object.assign(lookup, { busy: false, note: '', found: false });
+
+    if (!tariff.value.companyLookup || !/^(\d{10}|\d{12})$/.test(inn)) {
+        return;
+    }
+
+    lookup.busy = true;
+
+    try {
+        const { data } = await api.get('/workspace/tariff/company', { params: { inn } });
+
+        if (buyer.inn.trim() !== inn) {
+            return;
+        }
+
+        Object.assign(buyer, { name: data.name, kpp: data.kpp ?? '', address: data.address ?? '' });
+        Object.assign(lookup, { busy: false, found: true, note: 'Реквизиты подставили по ИНН — проверьте их.' });
+    } catch (error) {
+        if (buyer.inn.trim() === inn) {
+            Object.assign(lookup, { busy: false, note: errorMessage(error, 'Не удалось найти реквизиты по ИНН. Заполните их вручную.') });
+        }
+    }
+}
+
 async function requestInvoice() {
-    if (busy.value) {
+    if (busy.value || lookup.busy) {
         return;
     }
 
@@ -377,19 +407,29 @@ function limitText(value, one, few, many) {
                         «{{ invoicePlan.name }}» на {{ days }} дней — {{ formatMoney(priceOf(invoicePlan).amountDue) }}. Укажите, на кого выставить счёт.
                     </p>
 
-                    <label for="buyer-name" class="label mt-4">Название организации или ИП</label>
+                    <label for="buyer-inn" class="label mt-4">ИНН организации или ИП</label>
+                    <input
+                        id="buyer-inn"
+                        v-model="buyer.inn"
+                        class="input"
+                        inputmode="numeric"
+                        pattern="\d{10}|\d{12}"
+                        title="10 или 12 цифр"
+                        aria-describedby="buyer-inn-note"
+                        required
+                        @input="findCompany"
+                    />
+                    <p id="buyer-inn-note" class="mt-1 text-xs" :class="lookup.found || lookup.busy ? 'text-neutral-600' : 'text-amber-800'" role="status">
+                        <template v-if="lookup.busy">Ищем реквизиты…</template>
+                        <template v-else-if="lookup.note">{{ lookup.note }}</template>
+                        <template v-else-if="tariff.companyLookup && !buyer.name">Введите ИНН — название, КПП и адрес подставим сами.</template>
+                    </p>
+
+                    <label for="buyer-name" class="label mt-3">Название</label>
                     <input id="buyer-name" v-model="buyer.name" class="input" maxlength="255" placeholder="ООО «Ромашка»" autocomplete="organization" required />
 
-                    <div class="mt-3 grid grid-cols-2 gap-3">
-                        <div>
-                            <label for="buyer-inn" class="label">ИНН</label>
-                            <input id="buyer-inn" v-model="buyer.inn" class="input" inputmode="numeric" pattern="\d{10}|\d{12}" title="10 или 12 цифр" required />
-                        </div>
-                        <div>
-                            <label for="buyer-kpp" class="label">КПП <span class="font-normal text-neutral-500">— если есть</span></label>
-                            <input id="buyer-kpp" v-model="buyer.kpp" class="input" inputmode="numeric" pattern="\d{9}" title="9 цифр" />
-                        </div>
-                    </div>
+                    <label for="buyer-kpp" class="label mt-3">КПП <span class="font-normal text-neutral-500">— если есть</span></label>
+                    <input id="buyer-kpp" v-model="buyer.kpp" class="input" inputmode="numeric" pattern="\d{9}" title="9 цифр" />
 
                     <label for="buyer-address" class="label mt-3">Юридический адрес <span class="font-normal text-neutral-500">— необязательно</span></label>
                     <input id="buyer-address" v-model="buyer.address" class="input" maxlength="500" autocomplete="street-address" />

@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Http\Resources\PaymentResource;
 use App\Models\Payment;
 use App\Models\Workspace;
+use App\Support\Tariffs\CompanyLookup;
 use App\Support\Tariffs\Invoices;
 use App\Support\Tariffs\Plan;
 use App\Support\Tariffs\Tariffs;
@@ -24,6 +25,7 @@ class WorkspaceTariffController extends Controller
         private readonly Tariffs $tariffs,
         private readonly YooKassa $yooKassa,
         private readonly Invoices $invoices,
+        private readonly CompanyLookup $companies,
     ) {}
 
     /**
@@ -61,6 +63,7 @@ class WorkspaceTariffController extends Controller
             'paymentContact' => config('tariffs.payment_contact'),
             // По счёту оплачивается только старший тариф; null — счета не выставляются.
             'invoicePlan' => $this->invoices->isEnabled() ? $this->tariffs->top()->code : null,
+            'companyLookup' => $this->companies->isEnabled(),
             'billingDetails' => $user->isAdmin() ? $workspace->billing_details : null,
             'canManage' => $user->isAdmin(),
             // Бесплатный тариф после окончания оплаты включается только в первом пространстве владельца
@@ -157,6 +160,30 @@ class WorkspaceTariffController extends Controller
         }
 
         return new PaymentResource($payment);
+    }
+
+    /**
+     * Реквизиты плательщика по ИНН — для счёта. 404, если по ИНН никого нет или поиск не подключён.
+     */
+    public function company(Request $request): JsonResponse
+    {
+        $data = $request->validate(['inn' => ['required', 'string', 'regex:/^(\d{10}|\d{12})$/']]);
+
+        abort_unless($this->companies->isEnabled(), 404);
+
+        try {
+            $company = $this->companies->find($data['inn']);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json(['message' => 'Не удалось найти реквизиты по ИНН. Заполните их вручную.'], 502);
+        }
+
+        if ($company === null) {
+            return response()->json(['message' => 'По этому ИНН никого не нашли. Проверьте его или заполните реквизиты вручную.'], 404);
+        }
+
+        return response()->json($company);
     }
 
     /**

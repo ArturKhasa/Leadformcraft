@@ -70,6 +70,7 @@ Route::prefix('api')->group(function () {
             Route::middleware(AuthorizeWorkspaceAdmin::class)->prefix('workspace/tariff')->group(function () {
                 Route::post('/payments', [WorkspaceTariffController::class, 'store'])->middleware('throttle:20,1')->name('workspace.tariff.payments.store');
                 Route::post('/payments/{payment}/sync', [WorkspaceTariffController::class, 'sync'])->middleware('throttle:30,1')->name('workspace.tariff.payments.sync');
+                Route::get('/company', [WorkspaceTariffController::class, 'company'])->middleware('throttle:30,1')->name('workspace.tariff.company');
                 Route::get('/payments/{payment}/invoice', [WorkspaceTariffController::class, 'invoice'])->name('workspace.tariff.payments.invoice');
                 Route::delete('/payments/{payment}', [WorkspaceTariffController::class, 'destroy'])->name('workspace.tariff.payments.destroy');
                 Route::post('/cancel', [WorkspaceTariffController::class, 'cancel'])->name('workspace.tariff.cancel');

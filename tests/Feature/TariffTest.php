@@ -470,6 +470,50 @@ class TariffTest extends TestCase
         $this->assertDatabaseEmpty('payments');
     }
 
+    public function test_admin_finds_payer_requisites_by_inn(): void
+    {
+        config(['services.dadata.token' => 'dadata-token']);
+        Http::fake(['suggestions.dadata.ru/*' => Http::sequence()
+            ->push(['suggestions' => [[
+                'value' => 'ООО "РОМАШКА"',
+                'data' => [
+                    'inn' => '7707083893',
+                    'kpp' => '770701001',
+                    'name' => ['short_with_opf' => 'ООО "РОМАШКА"'],
+                    'address' => ['value' => 'г Казань, ул Баумана, д 1', 'unrestricted_value' => '420111, г Казань, ул Баумана, д 1'],
+                ],
+            ]]])
+            ->push(['suggestions' => []])
+            ->push(status: 500)]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)->getJson('/api/workspace/tariff/company?inn=7707083893')
+            ->assertOk()
+            ->assertExactJson(['name' => 'ООО "РОМАШКА"', 'inn' => '7707083893', 'kpp' => '770701001', 'address' => '420111, г Казань, ул Баумана, д 1']);
+        Http::assertSent(fn (HttpRequest $request): bool => $request->hasHeader('Authorization', 'Token dadata-token')
+            && $request['query'] === '7707083893');
+
+        $this->getJson('/api/workspace/tariff/company?inn=7707083894')->assertNotFound();
+        $this->getJson('/api/workspace/tariff/company?inn=7707083895')->assertStatus(502);
+        $this->getJson('/api/workspace/tariff/company?inn=77')->assertUnprocessable()->assertJsonValidationErrors(['inn']);
+        $this->getJson('/api/workspace/tariff')->assertJsonPath('companyLookup', true);
+    }
+
+    public function test_payer_lookup_is_for_admins_and_needs_dadata_key(): void
+    {
+        Http::fake();
+        $admin = User::factory()->create();
+        $member = User::factory()->member($admin->workspace)->create();
+
+        config(['services.dadata.token' => null]);
+        $this->actingAs($admin)->getJson('/api/workspace/tariff/company?inn=7707083893')->assertNotFound();
+        $this->getJson('/api/workspace/tariff')->assertJsonPath('companyLookup', false);
+
+        config(['services.dadata.token' => 'dadata-token']);
+        $this->actingAs($member)->getJson('/api/workspace/tariff/company?inn=7707083893')->assertForbidden();
+        Http::assertNothingSent();
+    }
+
     public function test_invoice_amount_in_words_declines_rubles(): void
     {
         $invoices = app(Invoices::class);
