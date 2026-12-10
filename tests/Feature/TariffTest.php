@@ -382,7 +382,7 @@ class TariffTest extends TestCase
     private function invoiceRequest(array $buyer = []): array
     {
         return [
-            'plan' => 'start',
+            'plan' => 'premium',
             'days' => 30,
             'byInvoice' => true,
             'buyer' => ['name' => 'ООО «Ромашка»', 'inn' => '7707083893', 'kpp' => '770701001', 'address' => 'г Казань', ...$buyer],
@@ -409,7 +409,7 @@ class TariffTest extends TestCase
         $this->assertSame('free', $this->tariffs()->planOf($admin->workspace)->code);
 
         $this->getJson('/api/workspace/tariff')
-            ->assertJsonPath('invoiceEnabled', true)
+            ->assertJsonPath('invoicePlan', 'premium')
             ->assertJsonPath('billingDetails', ['name' => 'ООО «Ромашка»', 'inn' => '7707083893', 'kpp' => '770701001', 'address' => 'г Казань']);
     }
 
@@ -428,8 +428,8 @@ class TariffTest extends TestCase
             ->assertSeeText('ООО <Ромашка>, ИНН 7707083893, г Казань')
             ->assertDontSee('ООО <Ромашка>', false)
             ->assertSeeText('Доступ к сервису Leadformcraft')
-            ->assertSeeText('790,00')
-            ->assertSeeText('Семьсот девяносто рублей');
+            ->assertSeeText('4 990,00')
+            ->assertSeeText('Четыре тысячи девятьсот девяносто рублей');
     }
 
     public function test_invoice_page_is_closed_to_members_other_workspaces_and_online_payments(): void
@@ -460,7 +460,10 @@ class TariffTest extends TestCase
         $this->postJson('/api/workspace/tariff/payments', $this->invoiceRequest(['name' => '', 'inn' => '77070838', 'kpp' => '12']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['buyer.name', 'buyer.inn', 'buyer.kpp']);
-        $this->postJson('/api/workspace/tariff/payments', ['plan' => 'start', 'days' => 30, 'byInvoice' => true])
+        $this->postJson('/api/workspace/tariff/payments', [...$this->invoiceRequest(), 'plan' => 'business_pro'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['byInvoice']);
+        $this->postJson('/api/workspace/tariff/payments', ['plan' => 'premium', 'days' => 30, 'byInvoice' => true])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['buyer']);
 

@@ -29,6 +29,7 @@ let checkTimer = null;
 
 const periods = computed(() => tariff.value?.plans[1]?.prices.map((price) => ({ days: price.days, discount: price.discountPercent })) ?? []);
 const paidPlans = computed(() => tariff.value?.plans.filter((plan) => !plan.isFree) ?? []);
+const invoicePlanName = computed(() => tariff.value?.plans.find((plan) => plan.code === tariff.value.invoicePlan)?.name);
 const freePlan = computed(() => tariff.value?.plans.find((plan) => plan.isFree));
 
 onMounted(async () => {
@@ -303,7 +304,7 @@ function limitText(value, one, few, many) {
                             {{ isCurrent(plan) ? 'Продлить' : 'Подключить' }}
                         </button>
                         <button
-                            v-if="tariff.canManage && tariff.invoiceEnabled && priceOf(plan).amountDue > 0"
+                            v-if="tariff.canManage && tariff.invoicePlan === plan.code && priceOf(plan).amountDue > 0"
                             type="button"
                             class="mt-2 text-sm text-brand-700 underline underline-offset-2 hover:text-brand-800"
                             :disabled="busy"
@@ -314,8 +315,8 @@ function limitText(value, one, few, many) {
                     </li>
                 </ul>
 
-                <p v-if="tariff.canManage && tariff.invoiceEnabled" class="mt-4 text-sm text-neutral-600">
-                    Юрлицам и ИП: «Оплатить по счёту» сразу формирует счёт на оплату с расчётного счёта.
+                <p v-if="tariff.canManage && invoicePlanName" class="mt-4 text-sm text-neutral-600">
+                    Юрлицам и ИП: тариф «{{ invoicePlanName }}» можно оплатить по счёту с расчётного счёта — счёт формируется сразу.
                 </p>
                 <p class="mt-2 text-sm text-neutral-600">
                     Без оплаты действует тариф «{{ freePlan.name }}»: {{ limitText(freePlan.maxForms, 'активная форма', 'активные формы', 'активных форм') }} и

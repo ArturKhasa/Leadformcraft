@@ -59,7 +59,8 @@ class WorkspaceTariffController extends Controller
             'pendingPayment' => ($pending = $payments->firstWhere('status', PaymentStatus::Pending)) ? new PaymentResource($pending) : null,
             'payments' => PaymentResource::collection($payments),
             'paymentContact' => config('tariffs.payment_contact'),
-            'invoiceEnabled' => $this->invoices->isEnabled(),
+            // По счёту оплачивается только старший тариф; null — счета не выставляются.
+            'invoicePlan' => $this->invoices->isEnabled() ? $this->tariffs->top()->code : null,
             'billingDetails' => $user->isAdmin() ? $workspace->billing_details : null,
             'canManage' => $user->isAdmin(),
             // Бесплатный тариф после окончания оплаты включается только в первом пространстве владельца
@@ -69,7 +70,7 @@ class WorkspaceTariffController extends Controller
 
     /**
      * Админ выбирает тариф и срок: создаётся запрос на оплату, прежний неоплаченный отменяется.
-     * С подключённой ЮKassa в ответе приходит ссылка на оплату по СБП, а с byInvoice — ссылка на счёт для юрлица или ИП.
+     * С подключённой ЮKassa в ответе приходит ссылка на оплату по СБП, а с byInvoice — ссылка на счёт для юрлица или ИП (только старший тариф).
      */
     public function store(Request $request): JsonResponse
     {
@@ -97,6 +98,10 @@ class WorkspaceTariffController extends Controller
 
         if ($byInvoice && ! $this->invoices->isEnabled()) {
             throw ValidationException::withMessages(['byInvoice' => 'Оплата по счёту пока недоступна.']);
+        }
+
+        if ($byInvoice && $data['plan'] !== $this->tariffs->top()->code) {
+            throw ValidationException::withMessages(['byInvoice' => "По счёту можно оплатить только тариф «{$this->tariffs->top()->name}»."]);
         }
 
         $workspace = $request->user()->workspace;

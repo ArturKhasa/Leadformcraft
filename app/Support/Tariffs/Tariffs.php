@@ -54,6 +54,14 @@ final class Tariffs
         return $this->plans()->get($code);
     }
 
+    /**
+     * Самый старший тариф: только его можно оплатить по счёту.
+     */
+    public function top(): Plan
+    {
+        return $this->plans()->last();
+    }
+
     public function free(): Plan
     {
         return $this->plan(config('tariffs.default')) ?? throw new LogicException('В config/tariffs.php нет тарифа по умолчанию.');
