@@ -45,6 +45,8 @@ return [
 
     'telegram' => [
         'api_url' => env('TELEGRAM_API_URL', 'https://api.telegram.org'),
+        // Прокси для запросов к Bot API (http://логин:пароль@адрес:порт): нужен там, откуда Telegram недоступен напрямую
+        'proxy' => env('TELEGRAM_PROXY'),
         'init_data_max_age' => (int) env('TELEGRAM_INIT_DATA_MAX_AGE', 86400),
     ],
 

@@ -209,6 +209,22 @@ class SupportDeskTest extends TestCase
         $this->assertSame(0, SupportRelay::count());
     }
 
+    public function test_telegram_requests_go_through_the_configured_proxy(): void
+    {
+        config(['services.telegram.proxy' => 'http://user:secret@proxy.example.com:8000']);
+        $channel = $this->telegramChannel();
+        $proxies = [];
+        Http::fake(['api.telegram.org/bot'.self::TOKEN.'/sendMessage' => function (Request $request, array $options) use (&$proxies) {
+            $proxies[] = $options['proxy'] ?? null;
+
+            return Http::response(['ok' => true, 'result' => ['message_id' => 500]]);
+        }]);
+
+        $this->telegramUpdate($channel, ['text' => 'Здравствуйте'])->assertOk();
+
+        $this->assertSame(['http://user:secret@proxy.example.com:8000'], $proxies);
+    }
+
     public function test_max_message_with_attachment_is_forwarded_and_text_reply_is_sent_back(): void
     {
         $channel = $this->maxChannel();

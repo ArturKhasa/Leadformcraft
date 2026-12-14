@@ -107,6 +107,7 @@ final class TelegramMessenger implements Messenger
     private function call(string $token, string $method, array $params = []): ?array
     {
         $response = Http::baseUrl(config('services.telegram.api_url'))
+            ->withOptions(array_filter(['proxy' => config('services.telegram.proxy')]))
             ->acceptJson()
             ->connectTimeout(4)
             ->timeout(10)
