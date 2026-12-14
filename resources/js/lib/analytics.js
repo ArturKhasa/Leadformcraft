@@ -1,13 +1,24 @@
 /**
- * Счётчики владельца формы: Яндекс Метрика и пиксель VK Рекламы.
+ * Счётчики владельца формы: Яндекс Метрика, пиксель VK Рекламы и пиксель Авито.
  * Подключаются только на публичной странице формы, в предпросмотре редактора их нет.
  */
 
-/** Имя цели, которое уходит в оба счётчика после отправки заявки. */
+/** Имя цели, которое уходит в Метрику и VK после отправки заявки. */
 export const LEAD_GOAL = 'lead';
+
+/** Цели пикселя Авито: кроме заявки он получает шаги заполнения формы, каждый один раз за визит. */
+export const AVITO_GOALS = {
+    option: 'option_selected',
+    name: 'name_input',
+    phone: 'phone_input',
+    consent: 'consent_checked',
+    lead: 'lead_success',
+};
 
 let metrikaId = null;
 let vkPixelId = null;
+let avitoPixelId = null;
+const avitoSent = new Set();
 
 function counterId(value) {
     const id = Number(value);
@@ -44,16 +55,64 @@ function initVkPixel(id) {
     loadScript('https://top-fwz1.mail.ru/js/code.js', 'tmr-code');
 }
 
+function initAvitoPixel(id) {
+    // Очередь событий до загрузки tag.js — как в стандартном коде пикселя.
+    const queue = (window._apxl ??= []);
+    queue.push({ id, start: Date.now() });
+    queue.q ??= [];
+    queue.sendEvent ??= (args) => queue.q.push([args, location.href, Date.now()]);
+    loadScript('https://ac.avito.ru/tag.js', 'apxl-code');
+}
+
+function sendAvitoGoal(goalName) {
+    if (!avitoPixelId || avitoSent.has(goalName)) {
+        return;
+    }
+
+    avitoSent.add(goalName);
+    window._apxl.sendEvent({ type: 'reachGoal', id: avitoPixelId, goalName });
+}
+
 /** Запускает счётчики формы; открытие страницы засчитывается как просмотр. */
 export function initAnalytics(form) {
     metrikaId = counterId(form.yandexMetrikaId);
     vkPixelId = counterId(form.vkPixelId);
+    avitoPixelId = counterId(form.avitoPixelId);
 
     if (metrikaId) {
         initMetrika(metrikaId);
     }
     if (vkPixelId) {
         initVkPixel(vkPixelId);
+    }
+    if (avitoPixelId) {
+        initAvitoPixel(avitoPixelId);
+    }
+}
+
+/**
+ * Сообщает пикселю Авито, до какого шага дошёл посетитель: выбрал ответ, ввёл имя или телефон, дал согласие.
+ * Вызывается после действий самого посетителя, поэтому подставленные заранее значения шагом не считаются.
+ */
+export function trackProgress(form, values, privacy) {
+    if (!avitoPixelId) {
+        return;
+    }
+
+    for (const block of form.blocks ?? []) {
+        const value = values[block.id];
+
+        if (block.type === 'ListOptions' && value?.options?.length) {
+            sendAvitoGoal(AVITO_GOALS.option);
+        } else if (block.type === 'InputFirstName' && String(value ?? '').trim().length > 1) {
+            sendAvitoGoal(AVITO_GOALS.name);
+        } else if (block.type === 'InputPhone' && String(value ?? '').replace(/\D/g, '').length > 4) {
+            sendAvitoGoal(AVITO_GOALS.phone);
+        }
+    }
+
+    if (privacy) {
+        sendAvitoGoal(AVITO_GOALS.consent);
     }
 }
 
@@ -65,4 +124,5 @@ export function trackLead() {
     if (vkPixelId) {
         window._tmr.push({ id: String(vkPixelId), type: 'reachGoal', goal: LEAD_GOAL });
     }
+    sendAvitoGoal(AVITO_GOALS.lead);
 }

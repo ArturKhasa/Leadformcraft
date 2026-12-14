@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { auth } from '../../auth';
-import { LEAD_GOAL } from '../../lib/analytics';
+import { AVITO_GOALS, LEAD_GOAL } from '../../lib/analytics';
 import { BUTTON_PRESETS, THEMES } from '../../lib/constants';
 import { successLinkLabel } from '../../lib/successLink';
 import ImagePicker from '../ImagePicker.vue';
@@ -27,6 +27,12 @@ const COUNTERS = [
         label: 'Пиксель VK Рекламы',
         placeholder: 'ID пикселя',
         hint: `В кабинете VK Рекламы добавьте пикселю событие с названием цели ${LEAD_GOAL}.`,
+    },
+    {
+        field: 'avitoPixelId',
+        label: 'Пиксель Авито',
+        placeholder: 'ID пикселя',
+        hint: `Заявка уходит целью ${AVITO_GOALS.lead}. Шаги формы: ответ на вопрос — ${AVITO_GOALS.option}, имя — ${AVITO_GOALS.name}, телефон — ${AVITO_GOALS.phone}, согласие — ${AVITO_GOALS.consent}.`,
     },
 ];
 
@@ -153,7 +159,7 @@ function setCounter(field, event) {
             <h2 id="counters-settings-title" class="text-base font-semibold text-neutral-900">Счётчики рекламы</h2>
             <p class="mt-1 text-sm text-neutral-600">
                 Открытие формы засчитается как просмотр, отправленная заявка — как цель
-                <code class="rounded bg-neutral-100 px-1">{{ LEAD_GOAL }}</code>.
+                <code class="rounded bg-neutral-100 px-1">{{ LEAD_GOAL }}</code> (у пикселя Авито названия целей свои).
             </p>
         </div>
 

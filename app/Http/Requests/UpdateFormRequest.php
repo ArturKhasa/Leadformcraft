@@ -37,6 +37,7 @@ class UpdateFormRequest extends FormRequest
             // Номера счётчиков попадают в код страницы формы, поэтому только целые числа
             'yandexMetrikaId' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999999999'],
             'vkPixelId' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999999999'],
+            'avitoPixelId' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999999999'],
         ];
     }
 

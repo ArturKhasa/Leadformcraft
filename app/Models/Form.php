@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 #[Fillable([
     'name', 'status', 'company_title', 'title', 'description', 'avatar_image_id', 'cover_enabled', 'cover_image_id',
     'theme', 'button_text', 'success_title', 'success_message', 'success_url', 'submit_once', 'privacy_enabled',
-    'privacy_url', 'webhook_url', 'webhook_on_completed', 'webhook_on_missed', 'yandex_metrika_id', 'vk_pixel_id', 'workspace_webhook_id', 'notify_on_lead',
+    'privacy_url', 'webhook_url', 'webhook_on_completed', 'webhook_on_missed', 'yandex_metrika_id', 'vk_pixel_id', 'avito_pixel_id', 'workspace_webhook_id', 'notify_on_lead',
 ])]
 #[Hidden(['webhook_secret'])]
 class Form extends Model
@@ -63,6 +63,7 @@ class Form extends Model
             'privacy_enabled' => 'boolean',
             'yandex_metrika_id' => 'integer',
             'vk_pixel_id' => 'integer',
+            'avito_pixel_id' => 'integer',
             'webhook_on_completed' => 'boolean',
             'webhook_on_missed' => 'boolean',
             'notify_on_lead' => 'boolean',

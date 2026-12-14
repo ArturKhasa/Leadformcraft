@@ -1,8 +1,8 @@
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../api';
-import { initAnalytics, trackLead } from '../lib/analytics';
+import { initAnalytics, trackLead, trackProgress } from '../lib/analytics';
 import AppLogo from '../components/AppLogo.vue';
 import FormRenderer from '../components/form/FormRenderer.vue';
 import { blockMeta } from '../lib/constants';
@@ -89,7 +89,11 @@ function payload() {
     return { visitorId: visitor, values, meta, privacy: privacy.value };
 }
 
+// Галочка согласия не шлёт change, поэтому за ней следим отдельно.
+watch(privacy, () => trackProgress(form.value, values, privacy.value));
+
 function onChange() {
+    trackProgress(form.value, values, privacy.value);
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => api.put(`${base}/draft`, payload(), request).catch(() => {}), 1500);
 }

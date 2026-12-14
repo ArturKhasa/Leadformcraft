@@ -36,6 +36,7 @@ class FormResource extends JsonResource
             'privacyUrl' => $this->privacy_url,
             'yandexMetrikaId' => $this->yandex_metrika_id,
             'vkPixelId' => $this->vk_pixel_id,
+            'avitoPixelId' => $this->avito_pixel_id,
             'notifyOnLead' => $this->notify_on_lead,
             'publicUrl' => route('forms.public', ['form' => $this->id]),
             // Автор формы: админ видит формы всех участников пространства

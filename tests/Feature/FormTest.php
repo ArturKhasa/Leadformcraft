@@ -85,12 +85,17 @@ class FormTest extends TestCase
         $this->actingAs($form->user)->patchJson("/api/forms/{$form->id}", [
             'yandexMetrikaId' => 112928277,
             'vkPixelId' => '3456789',
-        ])->assertOk()->assertJsonPath('data.yandexMetrikaId', 112928277)->assertJsonPath('data.vkPixelId', 3456789);
+            'avitoPixelId' => 5826365,
+        ])->assertOk()
+            ->assertJsonPath('data.yandexMetrikaId', 112928277)
+            ->assertJsonPath('data.vkPixelId', 3456789)
+            ->assertJsonPath('data.avitoPixelId', 5826365);
 
         $this->patchJson("/api/forms/{$form->id}", ['yandexMetrikaId' => null])
             ->assertOk()
             ->assertJsonPath('data.yandexMetrikaId', null)
-            ->assertJsonPath('data.vkPixelId', 3456789);
+            ->assertJsonPath('data.vkPixelId', 3456789)
+            ->assertJsonPath('data.avitoPixelId', 5826365);
     }
 
     public function test_update_rejects_counter_ids_that_are_not_positive_integers(): void
@@ -100,7 +105,8 @@ class FormTest extends TestCase
         $this->actingAs($form->user)->patchJson("/api/forms/{$form->id}", [
             'yandexMetrikaId' => '1);alert(1',
             'vkPixelId' => -5,
-        ])->assertUnprocessable()->assertJsonValidationErrors(['yandexMetrikaId', 'vkPixelId']);
+            'avitoPixelId' => '5826365<script>',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['yandexMetrikaId', 'vkPixelId', 'avitoPixelId']);
 
         $this->assertNull($form->refresh()->yandex_metrika_id);
     }

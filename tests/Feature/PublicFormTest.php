@@ -49,12 +49,13 @@ class PublicFormTest extends TestCase
 
     public function test_visitor_gets_analytics_counters_of_the_form(): void
     {
-        $form = Form::factory()->create(['yandex_metrika_id' => 112928277]);
+        $form = Form::factory()->create(['yandex_metrika_id' => 112928277, 'avito_pixel_id' => 5826365]);
 
         $this->getJson("/api/public/forms/{$form->id}")
             ->assertOk()
             ->assertJsonPath('data.yandexMetrikaId', 112928277)
-            ->assertJsonPath('data.vkPixelId', null);
+            ->assertJsonPath('data.vkPixelId', null)
+            ->assertJsonPath('data.avitoPixelId', 5826365);
     }
 
     public function test_archived_form_gets_404(): void
