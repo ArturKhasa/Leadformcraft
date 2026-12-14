@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Jobs\SendMetrikaConversion;
+use App\Mail\WelcomeMail;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -26,6 +28,7 @@ class AuthController extends Controller
         $user = User::create([...$data, ...$this->utmTags($request), ...$this->visitIds($request)]);
 
         SendMetrikaConversion::dispatchFor($user, 'registration');
+        Mail::to($user)->send(new WelcomeMail($user));
 
         Auth::login($user);
         $request->session()->regenerate();

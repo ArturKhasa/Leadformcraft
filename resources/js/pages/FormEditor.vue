@@ -5,6 +5,7 @@ import api from '../api';
 import AppLayout from '../layouts/AppLayout.vue';
 import AnalyticsPanel from '../components/editor/AnalyticsPanel.vue';
 import BlocksEditor from '../components/editor/BlocksEditor.vue';
+import FirstLeadChecklist from '../components/editor/FirstLeadChecklist.vue';
 import LeadsPanel from '../components/editor/LeadsPanel.vue';
 import MainSettings from '../components/editor/MainSettings.vue';
 import SharePanel from '../components/editor/SharePanel.vue';
@@ -23,7 +24,7 @@ const TABS = [
 
 const SAVED_FIELDS = [
     'name', 'companyTitle', 'title', 'description', 'avatarImageId', 'coverEnabled', 'coverImageId', 'theme', 'buttonText',
-    'successTitle', 'successMessage', 'successUrl', 'submitOnce', 'privacyEnabled', 'privacyUrl', 'yandexMetrikaId', 'vkPixelId',
+    'successTitle', 'successMessage', 'successUrl', 'submitOnce', 'privacyEnabled', 'privacyUrl', 'yandexMetrikaId', 'vkPixelId', 'notifyOnLead',
 ];
 const REQUIRED_FIELDS = ['name', 'buttonText', 'successTitle'];
 
@@ -133,6 +134,8 @@ function selectTab(code) {
                 <button v-else type="button" class="btn" @click="setStatus('active')">Вернуть из архива</button>
                 <a :href="form.publicUrl" target="_blank" rel="noopener" class="btn btn-primary">Открыть форму</a>
             </div>
+
+            <FirstLeadChecklist v-if="form.leadsCount === 0 && form.status === 'active' && tab !== 'share'" :form="form" @share="selectTab('share')" />
 
             <div class="mt-5 flex gap-1 overflow-x-auto border-b border-neutral-200" role="tablist" aria-label="Разделы формы">
                 <button

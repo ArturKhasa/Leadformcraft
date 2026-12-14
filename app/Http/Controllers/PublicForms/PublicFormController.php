@@ -8,6 +8,7 @@ use App\Enums\WebhookEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PublicLeadRequest;
 use App\Http\Resources\PublicFormResource;
+use App\Mail\NewLeadMail;
 use App\Models\Form;
 use App\Models\Lead;
 use App\Support\Social\Launch;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 class PublicFormController extends Controller
 {
@@ -136,6 +138,11 @@ class PublicFormController extends Controller
 
         if (! $lead->isLocked()) {
             $webhooks->dispatch($lead, WebhookEvent::LeadCompleted);
+        }
+
+        // Автор узнаёт о заявке сразу, а не при следующем входе; о скрытой — тоже, чтобы знал, что лимит исчерпан.
+        if ($form->notify_on_lead && $form->user !== null) {
+            Mail::to($form->user)->send(new NewLeadMail($lead));
         }
 
         return response()->json(['id' => $lead->id], 201);

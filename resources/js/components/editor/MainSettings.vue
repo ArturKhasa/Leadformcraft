@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { auth } from '../../auth';
 import { LEAD_GOAL } from '../../lib/analytics';
 import { BUTTON_PRESETS, THEMES } from '../../lib/constants';
 import { successLinkLabel } from '../../lib/successLink';
@@ -130,6 +131,21 @@ function setCounter(field, event) {
             Требовать согласие на обработку персональных данных
         </label>
         <UrlField v-if="form.privacyEnabled" id="form-privacy-url" v-model="form.privacyUrl" label="Ссылка на политику конфиденциальности" />
+    </section>
+
+    <section class="card flex flex-col gap-4 p-5" aria-labelledby="notify-settings-title">
+        <h2 id="notify-settings-title" class="text-base font-semibold text-neutral-900">Уведомления</h2>
+
+        <label class="flex items-start gap-2 text-sm text-neutral-700">
+            <input v-model="form.notifyOnLead" type="checkbox" class="mt-0.5 size-4 rounded border-neutral-300" />
+            <span>
+                Присылать письмо о каждой заявке
+                <span class="block text-xs text-neutral-500">
+                    <template v-if="form.isOwn">Письма приходят на {{ auth.user?.email }}.</template>
+                    <template v-else>Письма приходят автору формы{{ form.owner ? `: ${form.owner.email}` : '' }}.</template>
+                </span>
+            </span>
+        </label>
     </section>
 
     <section class="card flex flex-col gap-4 p-5" aria-labelledby="counters-settings-title">

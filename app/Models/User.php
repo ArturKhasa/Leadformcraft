@@ -31,6 +31,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'first_lead_reminded_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -84,6 +85,16 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->isAdminOf($this->workspace_id);
+    }
+
+    /**
+     * Пространства, которые пользователь создал сам.
+     *
+     * @return HasMany<Workspace, $this>
+     */
+    public function ownedWorkspaces(): HasMany
+    {
+        return $this->hasMany(Workspace::class, 'owner_id');
     }
 
     /**
