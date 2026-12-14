@@ -12,6 +12,7 @@ use App\Support\SupportDesk\SupportDesk;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -286,19 +287,88 @@ class SupportDeskTest extends TestCase
         $this->assertStringNotContainsString($channel->webhook_secret, $response->getContent());
     }
 
-    public function test_command_subscribes_bot_and_issues_code_for_operators_chat(): void
+    public function test_command_turns_off_telegram_webhook_and_issues_code_for_operators_chat(): void
     {
         MaxBot::factory()->create(['platform' => SocialNetwork::Telegram, 'username' => 'lfc_support_bot', 'token' => self::TOKEN]);
-        Http::fake(['api.telegram.org/bot'.self::TOKEN.'/setWebhook' => Http::response(['ok' => true, 'result' => true])]);
+        Http::fake(['api.telegram.org/bot'.self::TOKEN.'/deleteWebhook' => Http::response(['ok' => true, 'result' => true])]);
 
         $this->artisan('support:connect-bot', ['username' => '@lfc_support_bot', '--platform' => 'telegram'])->assertSuccessful();
 
         $channel = SupportChannel::sole();
         $this->assertNull($channel->operator_chat_id);
         $this->assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $channel->link_code);
+        Http::assertSentCount(1);
+    }
+
+    public function test_command_subscribes_max_bot_to_the_webhook_address(): void
+    {
+        MaxBot::factory()->create(['username' => 'lfc_support_bot', 'token' => 'max-token']);
+        Http::fake(['platform-api2.max.ru/subscriptions' => Http::response(['success' => true])]);
+
+        $this->artisan('support:connect-bot', ['username' => 'lfc_support_bot'])->assertSuccessful();
+
+        $channel = SupportChannel::sole();
         Http::assertSent(fn (Request $request) => $request['url'] === url("/api/public/support/{$channel->id}")
-            && $request['secret_token'] === $channel->webhook_secret
-            && $request['allowed_updates'] === ['message']);
+            && $request['secret'] === $channel->webhook_secret
+            && $request['update_types'] === ['message_created', 'bot_started']);
+    }
+
+    public function test_poller_relays_fetched_telegram_messages_and_remembers_where_it_stopped(): void
+    {
+        $channel = $this->telegramChannel();
+        $update = fn (int $id, string $text): array => ['update_id' => $id, 'message' => [
+            'message_id' => $id,
+            'from' => ['id' => self::CLIENT, 'first_name' => 'Анна'],
+            'chat' => ['id' => self::CLIENT, 'type' => 'private'],
+            'text' => $text,
+        ]];
+        Http::fake([
+            'api.telegram.org/bot'.self::TOKEN.'/getUpdates' => Http::sequence()
+                ->push(['ok' => true, 'result' => [$update(840, 'Первый вопрос'), $update(841, 'Второй вопрос')]])
+                ->push(['ok' => true, 'result' => []]),
+            'api.telegram.org/bot'.self::TOKEN.'/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 500]]),
+        ]);
+
+        $this->artisan('support:poll-telegram', ['--once' => true])->assertSuccessful();
+
+        $this->assertSame(842, $channel->refresh()->update_offset);
+        $this->assertSame(2, SupportRelay::count());
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage') && str_ends_with($request['text'], 'Второй вопрос'));
+
+        $this->artisan('support:poll-telegram', ['--once' => true])->assertSuccessful();
+
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/getUpdates') && ($request['offset'] ?? null) === 842);
+    }
+
+    public function test_poller_keeps_the_update_for_the_next_run_when_telegram_fails_midway(): void
+    {
+        Sleep::fake();
+        $channel = $this->telegramChannel();
+        Http::fake([
+            'api.telegram.org/bot'.self::TOKEN.'/getUpdates' => Http::response(['ok' => true, 'result' => [['update_id' => 840, 'message' => [
+                'message_id' => 1, 'from' => ['id' => self::CLIENT, 'first_name' => 'Анна'], 'chat' => ['id' => self::CLIENT, 'type' => 'private'], 'text' => 'Вопрос',
+            ]]]]),
+            'api.telegram.org/bot'.self::TOKEN.'/sendMessage' => Http::response(status: 502),
+        ]);
+
+        $this->artisan('support:poll-telegram', ['--once' => true])->assertSuccessful();
+
+        $this->assertNull($channel->refresh()->update_offset);
+        $this->assertSame(0, SupportRelay::count());
+    }
+
+    public function test_poller_turns_webhook_off_when_telegram_refuses_to_give_updates(): void
+    {
+        Sleep::fake();
+        $this->telegramChannel();
+        Http::fake([
+            'api.telegram.org/bot'.self::TOKEN.'/getUpdates' => Http::response(['ok' => false, 'description' => 'Conflict: can\'t use getUpdates method while webhook is active'], 409),
+            'api.telegram.org/bot'.self::TOKEN.'/deleteWebhook' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+
+        $this->artisan('support:poll-telegram', ['--once' => true])->assertSuccessful();
+
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/deleteWebhook'));
     }
 
     public function test_command_fails_for_unknown_bot_or_when_messenger_rejects_the_address(): void

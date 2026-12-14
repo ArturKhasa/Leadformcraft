@@ -46,7 +46,7 @@ class ConnectSupportBot extends Command
         $channel->fill(['webhook_secret' => Str::random(48), 'link_code' => Str::upper(Str::random(8))])->save();
 
         if (! $messenger->subscribe($bot->token, $channel->webhookUrl(), $channel->webhook_secret)) {
-            $this->error('Мессенджер не принял адрес для сообщений бота. Проверьте токен бота и что сайт открывается по HTTPS.');
+            $this->error('Мессенджер не дал подключить бота. Проверьте токен бота и что сайт открывается по HTTPS.');
 
             return self::FAILURE;
         }

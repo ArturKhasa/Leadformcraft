@@ -24,3 +24,5 @@ cp _docker/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
 supervisorctl update
 # On the very first deploy the workers gave up before vendor/ existed; start whatever is not running
 supervisorctl start all
+# The Telegram support poller is a long-running process: restart it to load the new code
+supervisorctl restart laravel-support-telegram:*

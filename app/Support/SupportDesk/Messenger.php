@@ -6,7 +6,8 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 
 /**
- * Что бот поддержки умеет в своём мессенджере: принимать сообщения по вебхуку и отправлять их.
+ * Что бот поддержки умеет в своём мессенджере: принимать сообщения и отправлять их.
+ * MAX присылает сообщения на наш адрес (вебхук), у Telegram мы забираем их сами.
  *
  * Отказ мессенджера (чат недоступен, человек остановил бота) методы возвращают значением,
  * а сбой связи или ошибку сервера бросают исключением: тогда мессенджер пришлёт сообщение ещё раз.
@@ -17,14 +18,14 @@ interface Messenger
     public function secretHeader(): string;
 
     /**
-     * Просит мессенджер присылать сообщения бота на наш адрес.
+     * Готовит бота к приёму сообщений: MAX начинает присылать их на наш адрес, Telegram — отдавать по запросу.
      *
      * @throws ConnectionException|RequestException
      */
     public function subscribe(string $token, string $url, string $secret): bool;
 
     /**
-     * Отменяет доставку сообщений на наш адрес.
+     * Отменяет доставку сообщений на наш адрес, если она была включена.
      *
      * @throws ConnectionException|RequestException
      */

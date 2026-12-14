@@ -31,6 +31,7 @@ class SupportChannel extends Model
     {
         return [
             'operator_chat_id' => 'integer',
+            'update_offset' => 'integer',
         ];
     }
 

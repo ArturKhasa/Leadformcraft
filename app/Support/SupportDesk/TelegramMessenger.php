@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Http;
 /**
  * Бот поддержки в Telegram.
  *
- * @see https://core.telegram.org/bots/api#setwebhook
+ * @see https://core.telegram.org/bots/api#getupdates
  */
 final class TelegramMessenger implements Messenger
 {
@@ -20,14 +20,37 @@ final class TelegramMessenger implements Messenger
         return 'X-Telegram-Bot-Api-Secret-Token';
     }
 
+    /**
+     * Сообщения бот забирает сам запросами getUpdates (команда support:poll-telegram): так работает и там,
+     * куда Telegram не может достучаться. Вебхук при этом должен быть выключен, иначе getUpdates не отвечает.
+     */
     public function subscribe(string $token, string $url, string $secret): bool
     {
-        return $this->call($token, 'setWebhook', ['url' => $url, 'secret_token' => $secret, 'allowed_updates' => ['message']]) !== null;
+        return $this->call($token, 'deleteWebhook') !== null;
     }
 
     public function unsubscribe(string $token, string $url): bool
     {
-        return $this->call($token, 'deleteWebhook') !== null;
+        return true;
+    }
+
+    /**
+     * Новые сообщения боту, начиная с обновления $offset; null — Telegram отказал (включён вебхук или токен отозван).
+     *
+     * @param  int  $timeout  сколько секунд ждать, пока сообщений нет
+     * @return list<array<string, mixed>>|null
+     *
+     * @throws ConnectionException|RequestException
+     */
+    public function updates(string $token, ?int $offset, int $timeout): ?array
+    {
+        $updates = $this->call($token, 'getUpdates', [
+            ...($offset === null ? [] : ['offset' => $offset]),
+            'timeout' => $timeout,
+            'allowed_updates' => ['message'],
+        ], $timeout + 10);
+
+        return $updates === null ? null : array_values($updates);
     }
 
     public function parse(array $update): ?IncomingMessage
@@ -104,13 +127,13 @@ final class TelegramMessenger implements Messenger
      *
      * @throws ConnectionException|RequestException
      */
-    private function call(string $token, string $method, array $params = []): ?array
+    private function call(string $token, string $method, array $params = [], int $timeout = 10): ?array
     {
         $response = Http::baseUrl(config('services.telegram.api_url'))
             ->withOptions(array_filter(['proxy' => config('services.telegram.proxy')]))
             ->acceptJson()
             ->connectTimeout(4)
-            ->timeout(10)
+            ->timeout($timeout)
             ->post("/bot{$token}/{$method}", $params);
 
         // 429 — не отказ, а просьба повторить позже
