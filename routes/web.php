@@ -10,6 +10,7 @@ use App\Http\Controllers\ImageController;
 use App\Http\Controllers\LeadController;
 use App\Http\Controllers\LlmsController;
 use App\Http\Controllers\MaxBotController;
+use App\Http\Controllers\ProductEventController;
 use App\Http\Controllers\PublicForms\PublicFormController;
 use App\Http\Controllers\PublicForms\PublicMaxBotController;
 use App\Http\Controllers\RedirectToAppController;
@@ -95,6 +96,8 @@ Route::prefix('api')->group(function () {
             Route::post('/max-bots', [MaxBotController::class, 'store'])->middleware(['can:create,'.MaxBot::class, 'throttle:20,1'])->name('max-bots.store');
             Route::patch('/max-bots/{maxBot}', [MaxBotController::class, 'update'])->middleware('can:update,maxBot')->name('max-bots.update');
             Route::delete('/max-bots/{maxBot}', [MaxBotController::class, 'destroy'])->middleware('can:delete,maxBot')->name('max-bots.destroy');
+
+            Route::post('/events', [ProductEventController::class, 'store'])->middleware('throttle:60,1')->name('events.store');
 
             Route::get('/forms', [FormController::class, 'index'])->name('forms.index');
             Route::post('/forms', [FormController::class, 'store'])->name('forms.store');

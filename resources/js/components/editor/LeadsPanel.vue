@@ -134,7 +134,7 @@ function utmText(lead) {
 <template>
     <div class="flex flex-col gap-4">
         <div class="flex flex-wrap items-end gap-3">
-            <div class="flex rounded-md border border-neutral-300 bg-white p-0.5 text-sm" role="tablist" aria-label="Тип заявок">
+            <div class="flex max-w-full overflow-x-auto rounded-md border border-neutral-300 bg-white p-0.5 text-sm" role="tablist" aria-label="Тип заявок">
                 <button
                     v-for="status in STATUSES"
                     :key="status.code"

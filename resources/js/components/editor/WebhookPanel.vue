@@ -134,7 +134,7 @@ function changePage(shift) {
 
 <template>
     <div class="grid items-start gap-6 lg:grid-cols-2">
-        <div class="flex flex-col gap-6">
+        <div class="flex min-w-0 flex-col gap-6">
             <form class="card flex flex-col gap-4 p-5" novalidate @submit.prevent="save()">
                 <h2 class="text-base font-semibold text-neutral-900">Webhook</h2>
                 <p class="text-sm text-neutral-600">Заявки отправляются POST-запросом в формате JSON на адрес вашей CRM.</p>
@@ -242,7 +242,7 @@ function changePage(shift) {
             </section>
         </div>
 
-        <section class="card flex flex-col gap-3 p-5 text-sm text-neutral-700">
+        <section class="card flex min-w-0 flex-col gap-3 p-5 text-sm text-neutral-700">
             <h2 class="text-base font-semibold text-neutral-900">Как принять заявку</h2>
             <p>
                 Ответьте кодом 2xx в течение 10 секунд. При ошибке или таймауте запрос повторяется до 5 раз с нарастающей паузой (10 с, 1 мин, 5 мин,

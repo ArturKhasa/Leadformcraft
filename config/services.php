@@ -84,6 +84,11 @@ return [
         'goals' => [
             'registration' => 'registration',
             'purchase' => 'tariff_purchase',
+            // Шаги до оплаты: по ним видно, где останавливаются пришедшие из рекламы
+            'form_created' => 'form_created',
+            'form_shared' => 'form_shared',
+            'first_lead' => 'first_lead',
+            'tariff_opened' => 'tariff_opened',
         ],
     ],
 

@@ -98,6 +98,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<ProductEvent, $this>
+     */
+    public function productEvents(): HasMany
+    {
+        return $this->hasMany(ProductEvent::class);
+    }
+
+    /**
      * @return HasMany<Form, $this>
      */
     public function forms(): HasMany

@@ -5,6 +5,7 @@ import api from '../api';
 import { auth } from '../auth';
 import TariffUsage from '../components/TariffUsage.vue';
 import AppLayout from '../layouts/AppLayout.vue';
+import { trackStep } from '../lib/events';
 import { errorMessage, formatDate, formatMoney, plural } from '../lib/format';
 
 const STATUS_LABELS = {
@@ -34,6 +35,7 @@ const invoicePlanName = computed(() => tariff.value?.plans.find((plan) => plan.c
 const freePlan = computed(() => tariff.value?.plans.find((plan) => plan.isFree));
 
 onMounted(async () => {
+    trackStep('tariff_opened');
     await load();
 
     if (route.query.payment) {

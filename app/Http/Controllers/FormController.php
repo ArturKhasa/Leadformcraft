@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Enums\BlockType;
 use App\Enums\FormStatus;
+use App\Enums\ProductEventName;
 use App\Http\Requests\UpdateFormRequest;
 use App\Http\Resources\FormResource;
 use App\Models\Form;
+use App\Support\ProductEvents;
 use App\Support\Tariffs\Tariffs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -71,6 +73,8 @@ class FormController extends Controller
 
             return $form;
         });
+
+        app(ProductEvents::class)->record($request->user(), ProductEventName::FormCreated, $form);
 
         return $this->resource($form)->response()->setStatusCode(201);
     }

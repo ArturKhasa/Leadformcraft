@@ -89,9 +89,10 @@ async function onLogout() {
 <template>
     <div class="min-h-screen bg-neutral-50">
         <header class="border-b border-neutral-200 bg-white">
-            <div class="mx-auto flex items-center justify-between gap-4 px-6 py-3.5" :class="wide ? 'max-w-7xl' : 'max-w-5xl'">
-                <RouterLink :to="{ name: 'home' }" class="rounded-sm text-xl" aria-label="LeadFormCraft — к списку форм"><AppLogo /></RouterLink>
-                <nav class="mr-auto ml-4 flex gap-1 text-sm font-medium" aria-label="Разделы">
+            <!-- На телефоне шапка в два ряда: логотип и меню аккаунта, под ними разделы -->
+            <div class="mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5 sm:flex-nowrap sm:px-6" :class="wide ? 'max-w-7xl' : 'max-w-5xl'">
+                <RouterLink :to="{ name: 'home' }" class="shrink-0 rounded-sm text-lg sm:text-xl" aria-label="LeadFormCraft — к списку форм"><AppLogo /></RouterLink>
+                <nav class="order-last -mx-1 flex w-full gap-1 text-sm font-medium sm:order-none sm:mx-0 sm:mr-auto sm:ml-4 sm:w-auto" aria-label="Разделы">
                     <RouterLink
                         v-for="item in sections"
                         :key="item.label"
@@ -102,7 +103,7 @@ async function onLogout() {
                         {{ item.label }}
                     </RouterLink>
                 </nav>
-                <div class="flex items-center gap-3 text-sm">
+                <div class="flex min-w-0 items-center gap-2 text-sm sm:gap-3">
                     <SupportDialog />
                     <div ref="menu" class="relative">
                         <button
@@ -114,7 +115,7 @@ async function onLogout() {
                             @click="menuOpen = !menuOpen"
                         >
                             <span>
-                                <span class="block max-w-40 truncate font-medium text-neutral-900 sm:max-w-56">{{ auth.user?.workspace?.name }}</span>
+                                <span class="block max-w-24 truncate font-medium text-neutral-900 sm:max-w-56">{{ auth.user?.workspace?.name }}</span>
                                 <span class="hidden text-xs text-neutral-500 md:block">{{ auth.user?.email }}</span>
                             </span>
                             <svg viewBox="0 0 20 20" class="size-4 shrink-0 text-neutral-500" fill="currentColor" aria-hidden="true">
@@ -126,7 +127,7 @@ async function onLogout() {
                         <div
                             v-show="menuOpen"
                             id="account-menu"
-                            class="absolute right-0 z-30 mt-2 w-72 rounded-lg border border-neutral-200 bg-white py-2 text-left shadow-lg"
+                            class="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-neutral-200 bg-white py-2 text-left shadow-lg"
                         >
                             <nav class="mb-2 border-b border-neutral-200 pb-2 font-medium" aria-label="Настройки пространства">
                                 <RouterLink
@@ -189,7 +190,7 @@ async function onLogout() {
             </div>
         </header>
 
-        <main class="mx-auto px-6 py-8" :class="wide ? 'max-w-7xl' : 'max-w-5xl'">
+        <main class="mx-auto px-4 py-6 sm:px-6 sm:py-8" :class="wide ? 'max-w-7xl' : 'max-w-5xl'">
             <slot />
         </main>
     </div>

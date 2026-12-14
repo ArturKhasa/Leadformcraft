@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PaymentStatus;
+use App\Enums\ProductEventName;
 use App\Http\Resources\PaymentResource;
 use App\Models\Payment;
 use App\Models\Workspace;
+use App\Support\ProductEvents;
 use App\Support\Tariffs\CompanyLookup;
 use App\Support\Tariffs\Invoices;
 use App\Support\Tariffs\Plan;
@@ -26,6 +28,7 @@ class WorkspaceTariffController extends Controller
         private readonly YooKassa $yooKassa,
         private readonly Invoices $invoices,
         private readonly CompanyLookup $companies,
+        private readonly ProductEvents $events,
     ) {}
 
     /**
@@ -122,6 +125,8 @@ class WorkspaceTariffController extends Controller
                 'status' => PaymentStatus::Pending,
             ]);
         });
+
+        $this->events->record($request->user(), ProductEventName::PaymentStarted);
 
         if ($payment->amount === 0) {
             // Остаток прежнего тарифа покрыл цену целиком — платить нечего.

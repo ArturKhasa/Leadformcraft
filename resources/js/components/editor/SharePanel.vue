@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import api from '../../api';
+import { trackStep } from '../../lib/events';
 import BotShareLink from './BotShareLink.vue';
 import VkShareLink from './VkShareLink.vue';
 
@@ -29,6 +30,8 @@ const tabs = computed(() => [
 ]);
 
 onMounted(async () => {
+    trackStep('share_opened', props.form.id);
+
     try {
         const { data } = await api.get('/max-bots');
         bots.value = data.data;
@@ -43,6 +46,7 @@ const utmExample = computed(() => `${props.form.publicUrl}?utm_source=vk&utm_med
 async function copy(key, text) {
     try {
         await navigator.clipboard.writeText(text);
+        trackStep('link_copied', props.form.id);
         copied.value = key;
         setTimeout(() => (copied.value = ''), 2000);
     } catch {
@@ -56,6 +60,7 @@ async function copyFromButton(text, event) {
 
     try {
         await navigator.clipboard.writeText(text);
+        trackStep('link_copied', props.form.id);
         button.textContent = 'Скопировано';
         setTimeout(() => (button.textContent = 'Копировать'), 2000);
     } catch {

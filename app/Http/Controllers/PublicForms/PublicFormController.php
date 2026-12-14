@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\PublicForms;
 
 use App\Enums\LeadStatus;
+use App\Enums\ProductEventName;
 use App\Enums\SocialNetwork;
 use App\Enums\WebhookEvent;
 use App\Http\Controllers\Controller;
@@ -11,6 +12,7 @@ use App\Http\Resources\PublicFormResource;
 use App\Mail\NewLeadMail;
 use App\Models\Form;
 use App\Models\Lead;
+use App\Support\ProductEvents;
 use App\Support\Social\Launch;
 use App\Support\Social\LaunchResolver;
 use App\Support\Tariffs\Tariffs;
@@ -110,7 +112,7 @@ class PublicFormController extends Controller
         return response()->json(status: 204);
     }
 
-    public function submit(PublicLeadRequest $request, Form $form, WebhookDispatcher $webhooks, Tariffs $tariffs): JsonResponse
+    public function submit(PublicLeadRequest $request, Form $form, WebhookDispatcher $webhooks, Tariffs $tariffs, ProductEvents $events): JsonResponse
     {
         $attributes = $request->leadAttributes();
 
@@ -140,12 +142,28 @@ class PublicFormController extends Controller
             $webhooks->dispatch($lead, WebhookEvent::LeadCompleted);
         }
 
+        if ($form->user !== null && $this->isFirstLeadOfWorkspace($form)) {
+            $events->record($form->user, ProductEventName::FirstLead, $form);
+        }
+
         // Автор узнаёт о заявке сразу, а не при следующем входе; о скрытой — тоже, чтобы знал, что лимит исчерпан.
         if ($form->notify_on_lead && $form->user !== null) {
             Mail::to($form->user)->send(new NewLeadMail($lead));
         }
 
         return response()->json(['id' => $lead->id], 201);
+    }
+
+    /**
+     * Только что принятая заявка — первая отправленная в пространстве формы.
+     */
+    private function isFirstLeadOfWorkspace(Form $form): bool
+    {
+        return Lead::query()
+            ->where('status', LeadStatus::Completed)
+            ->whereIn('form_id', Form::query()->select('id')->where('workspace_id', $form->workspace_id))
+            ->limit(2)
+            ->count() === 1;
     }
 
     private function validateVisitor(Request $request): ?string

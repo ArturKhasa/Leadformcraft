@@ -124,7 +124,7 @@ function selectTab(code) {
                     type="text"
                     maxlength="255"
                     aria-label="Название формы"
-                    class="input min-w-0 flex-1 border-transparent bg-transparent text-xl font-semibold hover:border-neutral-300 focus:bg-white"
+                    class="input min-w-48 flex-1 border-transparent bg-transparent text-xl font-semibold hover:border-neutral-300 focus:bg-white"
                 />
                 <span class="text-sm" :class="saveError ? 'text-red-600' : 'text-neutral-500'" role="status" aria-live="polite">
                     {{ saveError ? saveError : pending ? 'Сохраняем…' : savedOnce ? 'Сохранено' : '' }}
@@ -153,12 +153,14 @@ function selectTab(code) {
             </div>
 
             <div v-if="tab === 'builder'" class="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
-                <div class="flex flex-col gap-6">
+                <div class="flex min-w-0 flex-col gap-6">
+                    <!-- На телефоне предпросмотр уезжает под все настройки -->
+                    <a href="#form-preview" class="btn self-start lg:hidden">Посмотреть, как выглядит форма ↓</a>
                     <MainSettings :form="form" />
                     <BlocksEditor :form="form" :track="track" />
                 </div>
 
-                <aside class="lg:sticky lg:top-6" aria-label="Предпросмотр">
+                <aside id="form-preview" class="min-w-0 scroll-mt-4 lg:sticky lg:top-6" aria-label="Предпросмотр">
                     <div class="mb-3 flex items-center justify-between">
                         <h2 class="text-sm font-medium text-neutral-500">Предпросмотр</h2>
                         <div class="flex rounded-md border border-neutral-300 bg-white p-0.5 text-sm">
