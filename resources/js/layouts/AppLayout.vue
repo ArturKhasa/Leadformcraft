@@ -13,7 +13,7 @@ defineProps({
 const router = useRouter();
 const leaving = ref(false);
 
-// Меню пространств: переход между своими и создание нового.
+// Меню аккаунта: настройки пространства, переход между своими пространствами и выход.
 const menu = ref(null);
 const menuOpen = ref(false);
 const switching = ref(false);
@@ -59,9 +59,13 @@ async function onSwitch(workspace) {
     }
 }
 
-const sections = computed(() => [
+// В шапке остаются рабочие разделы, настройки пространства уходят в меню аккаунта.
+const sections = [
     { to: { name: 'home' }, label: 'Формы' },
     { to: { name: 'max-bots' }, label: 'Чат-боты' },
+];
+
+const settings = computed(() => [
     ...(isAdmin.value
         ? [
               { to: { name: 'integrations' }, label: 'Интеграции' },
@@ -98,14 +102,15 @@ async function onLogout() {
                         {{ item.label }}
                     </RouterLink>
                 </nav>
-                <div class="flex items-center gap-4 text-sm">
+                <div class="flex items-center gap-3 text-sm">
+                    <SupportDialog />
                     <div ref="menu" class="relative">
                         <button
                             type="button"
                             class="flex items-center gap-2 rounded-md px-2 py-1 text-right leading-tight hover:bg-neutral-100"
                             aria-haspopup="true"
                             :aria-expanded="menuOpen"
-                            aria-controls="workspace-menu"
+                            aria-controls="account-menu"
                             @click="menuOpen = !menuOpen"
                         >
                             <span>
@@ -115,14 +120,26 @@ async function onLogout() {
                             <svg viewBox="0 0 20 20" class="size-4 shrink-0 text-neutral-500" fill="currentColor" aria-hidden="true">
                                 <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
                             </svg>
-                            <span class="sr-only">Сменить пространство</span>
+                            <span class="sr-only">Меню аккаунта</span>
                         </button>
 
                         <div
                             v-show="menuOpen"
-                            id="workspace-menu"
+                            id="account-menu"
                             class="absolute right-0 z-30 mt-2 w-72 rounded-lg border border-neutral-200 bg-white py-2 text-left shadow-lg"
                         >
+                            <nav class="mb-2 border-b border-neutral-200 pb-2 font-medium" aria-label="Настройки пространства">
+                                <RouterLink
+                                    v-for="item in settings"
+                                    :key="item.label"
+                                    :to="item.to"
+                                    class="block px-4 py-2 text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900"
+                                    exact-active-class="bg-brand-50 text-brand-700 hover:bg-brand-50 hover:text-brand-700"
+                                    @click="menuOpen = false"
+                                >
+                                    {{ item.label }}
+                                </RouterLink>
+                            </nav>
                             <p class="px-4 pb-1 text-xs text-neutral-500">Ваши пространства</p>
                             <ul>
                                 <li v-for="workspace in auth.user?.workspaces ?? []" :key="workspace.id">
@@ -151,15 +168,23 @@ async function onLogout() {
                             </ul>
                             <RouterLink
                                 :to="{ name: 'workspace-setup' }"
-                                class="mt-1 block border-t border-neutral-200 px-4 pt-3 pb-1 font-medium text-brand-700 hover:text-brand-800"
+                                class="block px-4 py-2 font-medium text-brand-700 hover:bg-neutral-100 hover:text-brand-800"
                                 @click="menuOpen = false"
                             >
                                 Создать пространство
                             </RouterLink>
+                            <div class="mt-2 border-t border-neutral-200 pt-2">
+                                <button
+                                    type="button"
+                                    :disabled="leaving"
+                                    class="block w-full px-4 py-2 text-left font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-60"
+                                    @click="onLogout"
+                                >
+                                    Выйти
+                                </button>
+                            </div>
                         </div>
                     </div>
-                    <SupportDialog />
-                    <button type="button" :disabled="leaving" class="btn" @click="onLogout">Выйти</button>
                 </div>
             </div>
         </header>
