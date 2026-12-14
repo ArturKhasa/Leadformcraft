@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { auth, isAdmin, logout, switchWorkspace } from '../auth';
 import { errorMessage } from '../lib/format';
 import AppLogo from '../components/AppLogo.vue';
+import SupportDialog from '../components/SupportDialog.vue';
 
 defineProps({
     wide: { type: Boolean, default: false },
@@ -157,6 +158,7 @@ async function onLogout() {
                             </RouterLink>
                         </div>
                     </div>
+                    <SupportDialog />
                     <button type="button" :disabled="leaving" class="btn" @click="onLogout">Выйти</button>
                 </div>
             </div>

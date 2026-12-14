@@ -15,6 +15,8 @@ use App\Http\Controllers\PublicForms\PublicMaxBotController;
 use App\Http\Controllers\RedirectToAppController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\SupportController;
+use App\Http\Controllers\SupportWebhookController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceTariffController;
 use App\Http\Controllers\WorkspaceUserController;
@@ -47,6 +49,9 @@ Route::prefix('api')->group(function () {
     Route::middleware('auth')->group(function () {
         Route::get('/user', [AuthController::class, 'user']);
         Route::post('/logout', [AuthController::class, 'logout']);
+
+        // Куда написать в поддержку сервиса: ссылки на его ботов в мессенджерах.
+        Route::get('/support', [SupportController::class, 'index'])->name('support.index');
 
         // Первое пространство создаётся сразу после регистрации, следующие — когда угодно.
         Route::post('/workspace', [WorkspaceController::class, 'store'])->middleware('throttle:10,1')->name('workspace.store');
@@ -144,6 +149,9 @@ Route::prefix('api')->group(function () {
 
     // Уведомления ЮKassa об оплате тарифа: без сессии и CSRF, статус перепроверяется запросом в ЮKassa.
     Route::post('/public/yookassa/webhook', YooKassaWebhookController::class)->middleware('throttle:120,1')->name('yookassa.webhook');
+
+    // Сообщения боту поддержки от MAX и Telegram: без сессии и CSRF, подлинность подтверждает секрет в заголовке.
+    Route::post('/public/support/{channel}', SupportWebhookController::class)->middleware('throttle:600,1')->name('support.webhook');
 
     // Публичный API формы: без сессии посетителя и без CSRF (форма может быть встроена в чужой сайт).
     Route::prefix('public/forms/{form}')->middleware('throttle:120,1')->group(function () {
