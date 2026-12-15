@@ -12,7 +12,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 
 /**
- * Поддержка сервиса в мессенджерах: сообщения людей бот передаёт в чат операторов,
+ * Поддержка сервиса в мессенджерах: сообщения пользователей кабинета бот передаёт в чат операторов,
  * а ответ оператора на такое сообщение — обратно человеку.
  */
 final class SupportDesk
@@ -68,21 +68,25 @@ final class SupportDesk
         $chat = $channel->chats()->firstOrNew(['messenger_user_id' => $message->senderId]);
         $chat->fill(['chat_id' => $message->chatId, 'name' => $message->senderName, 'username' => $message->senderUsername]);
 
-        if ($message->startPayload !== null) {
-            $user = $this->userFrom($message->startPayload);
+        $user = $message->startPayload === null ? null : $this->userFrom($message->startPayload);
 
-            if ($user !== null) {
-                $chat->user()->associate($user);
-                $chat->workspace()->associate($user->workspace_id);
-            }
+        if ($user !== null) {
+            $chat->user()->associate($user);
+            $chat->workspace()->associate($user->workspace_id);
+        }
 
-            $chat->save();
-            $messenger->send($token, $message->chatId, 'Здравствуйте! Это поддержка '.config('app.name').'. Напишите вопрос — ответим в этом чате.');
-
+        // Боту пишут и посетители чужих форм, открытых в нём: поддержка отвечает только тем, кто пришёл из кабинета.
+        if ($chat->user_id === null) {
             return;
         }
 
         $chat->save();
+
+        if ($message->startPayload !== null) {
+            $messenger->send($token, $message->chatId, 'Здравствуйте! Это поддержка '.config('app.name').'. Напишите вопрос — ответим в этом чате.');
+
+            return;
+        }
 
         foreach ($messenger->relay($token, $channel->operator_chat_id, $message, $this->header($chat)) as $operatorMessageId) {
             if ($operatorMessageId !== '') {
@@ -119,9 +123,7 @@ final class SupportDesk
     private function header(SupportChat $chat): string
     {
         $author = $chat->name.($chat->username === null ? '' : " (@{$chat->username})");
-        $account = $chat->user === null
-            ? 'не привязан: человек написал не из кабинета'
-            : $chat->user->email.($chat->workspace === null ? '' : ", пространство «{$chat->workspace->name}»");
+        $account = $chat->user->email.($chat->workspace === null ? '' : ", пространство «{$chat->workspace->name}»");
 
         return "От: {$author}\nАккаунт: {$account}";
     }

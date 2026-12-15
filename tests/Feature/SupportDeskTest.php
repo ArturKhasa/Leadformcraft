@@ -48,6 +48,17 @@ class SupportDeskTest extends TestCase
     }
 
     /**
+     * Человек, который уже открыл бота по кнопке «Поддержка» из кабинета.
+     */
+    private function cabinetClient(SupportChannel $channel, int $messengerUserId = self::CLIENT, ?User $user = null): SupportChat
+    {
+        return SupportChat::factory()->for($channel, 'channel')->for($user ?? User::factory()->create())->create([
+            'chat_id' => $messengerUserId,
+            'messenger_user_id' => $messengerUserId,
+        ]);
+    }
+
+    /**
      * Сообщение Telegram так, как его присылает вебхук.
      *
      * @param  array<string, mixed>  $message
@@ -78,18 +89,29 @@ class SupportDeskTest extends TestCase
         $this->assertSame(0, SupportChat::count());
     }
 
-    public function test_message_from_person_is_relayed_to_operators_with_author_line(): void
+    public function test_message_from_cabinet_user_is_relayed_to_operators_with_author_and_account(): void
     {
         $channel = $this->telegramChannel();
+        $this->cabinetClient($channel, user: User::factory()->create(['email' => 'anna@example.com']));
         $this->fakeTelegram('sendMessage');
 
         $this->telegramUpdate($channel, ['text' => 'Не приходят заявки'])->assertOk();
 
         Http::assertSent(fn (Request $request) => $request['chat_id'] === self::OPERATORS
-            && $request['text'] === "От: Анна Ким (@anna_kim)\nАккаунт: не привязан: человек написал не из кабинета\n\nНе приходят заявки");
-        $chat = SupportChat::sole();
-        $this->assertSame(self::CLIENT, $chat->chat_id);
-        $this->assertSame('500', $chat->relays()->sole()->operator_message_id);
+            && str_starts_with($request['text'], "От: Анна Ким (@anna_kim)\nАккаунт: anna@example.com")
+            && str_ends_with($request['text'], "\n\nНе приходят заявки"));
+        $this->assertSame('500', SupportChat::sole()->relays()->sole()->operator_message_id);
+    }
+
+    public function test_person_who_did_not_come_from_the_cabinet_is_ignored(): void
+    {
+        $channel = $this->telegramChannel();
+
+        $this->telegramUpdate($channel, ['text' => '/start'])->assertOk();
+        $this->telegramUpdate($channel, ['text' => 'заполнить анкету'])->assertOk();
+
+        Http::assertNothingSent();
+        $this->assertSame(0, SupportChat::count());
     }
 
     public function test_start_from_cabinet_link_attaches_account_and_operators_see_it(): void
@@ -115,11 +137,12 @@ class SupportDeskTest extends TestCase
     {
         $channel = $this->telegramChannel();
         $user = User::factory()->create();
-        $this->fakeTelegram('sendMessage');
 
         $this->telegramUpdate($channel, ['text' => "/start u{$user->id}-".str_repeat('a', 32)])->assertOk();
+        $this->telegramUpdate($channel, ['text' => 'Смените мне почту'])->assertOk();
 
-        $this->assertNull(SupportChat::sole()->user_id);
+        Http::assertNothingSent();
+        $this->assertSame(0, SupportChat::count());
     }
 
     public function test_operator_reply_is_copied_to_the_person_who_wrote(): void
@@ -203,6 +226,7 @@ class SupportDeskTest extends TestCase
     public function test_messenger_outage_returns_500_so_the_update_is_redelivered(): void
     {
         $channel = $this->telegramChannel();
+        $this->cabinetClient($channel);
         Http::fake(['api.telegram.org/bot'.self::TOKEN.'/sendMessage' => Http::response(status: 502)]);
 
         $this->telegramUpdate($channel, ['text' => 'Здравствуйте'])->assertServerError();
@@ -214,6 +238,7 @@ class SupportDeskTest extends TestCase
     {
         config(['services.telegram.proxy' => 'http://user:secret@proxy.example.com:8000']);
         $channel = $this->telegramChannel();
+        $this->cabinetClient($channel);
         $proxies = [];
         Http::fake(['api.telegram.org/bot'.self::TOKEN.'/sendMessage' => function (Request $request, array $options) use (&$proxies) {
             $proxies[] = $options['proxy'] ?? null;
@@ -229,6 +254,7 @@ class SupportDeskTest extends TestCase
     public function test_max_message_with_attachment_is_forwarded_and_text_reply_is_sent_back(): void
     {
         $channel = $this->maxChannel();
+        $this->cabinetClient($channel, 7827816);
         Http::fake(['platform-api2.max.ru/messages*' => Http::response(['message' => ['body' => ['mid' => 'mid.operators.1']]])]);
         $headers = ['X-Max-Bot-Api-Secret' => $channel->webhook_secret];
 
@@ -316,6 +342,7 @@ class SupportDeskTest extends TestCase
     public function test_poller_relays_fetched_telegram_messages_and_remembers_where_it_stopped(): void
     {
         $channel = $this->telegramChannel();
+        $this->cabinetClient($channel);
         $update = fn (int $id, string $text): array => ['update_id' => $id, 'message' => [
             'message_id' => $id,
             'from' => ['id' => self::CLIENT, 'first_name' => 'Анна'],
@@ -344,6 +371,7 @@ class SupportDeskTest extends TestCase
     {
         Sleep::fake();
         $channel = $this->telegramChannel();
+        $this->cabinetClient($channel);
         Http::fake([
             'api.telegram.org/bot'.self::TOKEN.'/getUpdates' => Http::response(['ok' => true, 'result' => [['update_id' => 840, 'message' => [
                 'message_id' => 1, 'from' => ['id' => self::CLIENT, 'first_name' => 'Анна'], 'chat' => ['id' => self::CLIENT, 'type' => 'private'], 'text' => 'Вопрос',
