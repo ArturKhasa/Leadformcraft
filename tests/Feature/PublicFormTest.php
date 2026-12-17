@@ -47,6 +47,15 @@ class PublicFormTest extends TestCase
             ->assertJsonMissingPath('data.name');
     }
 
+    public function test_visitor_gets_description_placement_of_the_form(): void
+    {
+        $form = Form::factory()->create(['description_below_form' => true]);
+
+        $this->getJson("/api/public/forms/{$form->id}")
+            ->assertOk()
+            ->assertJsonPath('data.descriptionBelowForm', true);
+    }
+
     public function test_visitor_gets_analytics_counters_of_the_form(): void
     {
         $form = Form::factory()->create(['yandex_metrika_id' => 112928277, 'avito_pixel_id' => 5826365]);

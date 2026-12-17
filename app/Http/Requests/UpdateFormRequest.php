@@ -22,6 +22,7 @@ class UpdateFormRequest extends FormRequest
             'companyTitle' => ['sometimes', 'nullable', 'string', 'max:100'],
             'title' => ['sometimes', 'nullable', 'string', 'max:150'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'descriptionBelowForm' => ['sometimes', 'required', 'boolean'],
             'avatarImageId' => ['sometimes', 'nullable', 'uuid', $ownImage],
             'coverEnabled' => ['sometimes', 'required', 'boolean'],
             'coverImageId' => ['sometimes', 'nullable', 'uuid', $ownImage],

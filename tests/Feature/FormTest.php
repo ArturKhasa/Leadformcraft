@@ -78,6 +78,25 @@ class FormTest extends TestCase
         $this->assertSame(FormStatus::Archive, $form->status);
     }
 
+    public function test_owner_can_move_description_below_the_form(): void
+    {
+        $form = Form::factory()->create();
+
+        $this->actingAs($form->user)->getJson("/api/forms/{$form->id}")
+            ->assertOk()
+            ->assertJsonPath('data.descriptionBelowForm', false);
+
+        $this->patchJson("/api/forms/{$form->id}", ['descriptionBelowForm' => true])
+            ->assertOk()
+            ->assertJsonPath('data.descriptionBelowForm', true);
+
+        $this->patchJson("/api/forms/{$form->id}", ['descriptionBelowForm' => 'ниже'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['descriptionBelowForm']);
+
+        $this->assertTrue($form->refresh()->description_below_form);
+    }
+
     public function test_owner_can_set_and_clear_analytics_counters(): void
     {
         $form = Form::factory()->create();

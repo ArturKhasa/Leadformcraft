@@ -23,7 +23,7 @@ const TABS = [
 ];
 
 const SAVED_FIELDS = [
-    'name', 'companyTitle', 'title', 'description', 'avatarImageId', 'coverEnabled', 'coverImageId', 'theme', 'buttonText',
+    'name', 'companyTitle', 'title', 'description', 'descriptionBelowForm', 'avatarImageId', 'coverEnabled', 'coverImageId', 'theme', 'buttonText',
     'successTitle', 'successMessage', 'successUrl', 'submitOnce', 'privacyEnabled', 'privacyUrl', 'yandexMetrikaId', 'vkPixelId', 'avitoPixelId', 'notifyOnLead',
 ];
 const REQUIRED_FIELDS = ['name', 'buttonText', 'successTitle'];

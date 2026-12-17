@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 #[Fillable([
-    'name', 'status', 'company_title', 'title', 'description', 'avatar_image_id', 'cover_enabled', 'cover_image_id',
+    'name', 'status', 'company_title', 'title', 'description', 'description_below_form', 'avatar_image_id', 'cover_enabled', 'cover_image_id',
     'theme', 'button_text', 'success_title', 'success_message', 'success_url', 'submit_once', 'privacy_enabled',
     'privacy_url', 'webhook_url', 'webhook_on_completed', 'webhook_on_missed', 'yandex_metrika_id', 'vk_pixel_id', 'avito_pixel_id', 'workspace_webhook_id', 'notify_on_lead',
 ])]
@@ -35,6 +35,7 @@ class Form extends Model
         'success_title' => 'Спасибо за ответы!',
         'success_message' => 'Заявка отправлена',
         'cover_enabled' => true,
+        'description_below_form' => false,
         'submit_once' => false,
         'privacy_enabled' => true,
         'webhook_on_completed' => true,
@@ -59,6 +60,7 @@ class Form extends Model
         return [
             'status' => FormStatus::class,
             'cover_enabled' => 'boolean',
+            'description_below_form' => 'boolean',
             'submit_once' => 'boolean',
             'privacy_enabled' => 'boolean',
             'yandex_metrika_id' => 'integer',

@@ -33,6 +33,9 @@ const visibleBlocks = computed(() =>
     (props.form.blocks ?? []).filter((block) => block.group !== 'contacts' || block.data.visibility !== 'hidden'),
 );
 
+// Описание уходит под форму только на экране с полями: после отправки оно остаётся в шапке.
+const descriptionBelow = computed(() => Boolean(props.form.descriptionBelowForm) && props.screen === 'form');
+
 const successLabel = computed(() => successLinkLabel(props.form.successUrl));
 
 // Значения по умолчанию для блоков, которых ещё нет в ответах (в редакторе блоки появляются на лету).
@@ -111,7 +114,7 @@ function toggleOption(block, optionId) {
                 <h1 v-if="form.title" class="text-xl font-semibold text-neutral-900" :class="!avatarImage && !form.companyTitle ? 'mt-5' : ''">
                     {{ text(form.title) }}
                 </h1>
-                <p v-if="form.description" class="whitespace-pre-line text-[15px] text-neutral-600">{{ text(form.description) }}</p>
+                <p v-if="form.description && !descriptionBelow" class="whitespace-pre-line text-[15px] text-neutral-600">{{ text(form.description) }}</p>
             </header>
 
             <div v-if="screen === 'success'" class="flex flex-col items-center gap-3 py-8 text-center" role="status">
@@ -241,6 +244,8 @@ function toggleOption(block, optionId) {
                     {{ submitting ? 'Отправляем…' : form.buttonText }}
                 </button>
             </form>
+
+            <p v-if="form.description && descriptionBelow" class="whitespace-pre-line text-[15px] text-neutral-600">{{ text(form.description) }}</p>
         </div>
     </div>
 </template>

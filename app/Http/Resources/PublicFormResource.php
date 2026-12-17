@@ -23,6 +23,7 @@ class PublicFormResource extends JsonResource
             'companyTitle' => $this->company_title,
             'title' => $this->title,
             'description' => $this->description,
+            'descriptionBelowForm' => $this->description_below_form,
             'avatarImageId' => $this->avatar_image_id,
             'coverEnabled' => $this->cover_enabled,
             'coverImageId' => $this->cover_image_id,

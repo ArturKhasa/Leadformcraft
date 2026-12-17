@@ -63,6 +63,13 @@ function setCounter(field, event) {
             <label for="form-description" class="label">Описание</label>
             <textarea id="form-description" v-model="form.description" rows="3" maxlength="2000" class="input" />
             <DateVariableHint class="mt-1.5" />
+            <label class="mt-2 flex items-start gap-2 text-sm text-neutral-700">
+                <input v-model="form.descriptionBelowForm" type="checkbox" class="mt-0.5 size-4 rounded border-neutral-300" />
+                <span>
+                    Показывать описание под формой
+                    <span class="block text-xs text-neutral-500">Поля и кнопка встанут сразу под заголовком, описание — после кнопки.</span>
+                </span>
+            </label>
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2">
