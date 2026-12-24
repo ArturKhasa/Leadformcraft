@@ -5,7 +5,9 @@ namespace App\Support\Ai;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -27,17 +29,23 @@ final class OpenAi
      * Ответ модели, который гарантированно соответствует JSON-схеме.
      *
      * @param  array<string, mixed>  $schema
+     * @param  list<array{bytes: string, mimeType: string}>  $images  Картинки, которые модель видит вместе с текстом
      * @return array<string, mixed>
      *
      * @throws ConnectionException|RequestException|RuntimeException
      */
-    public function structured(string $instructions, string $input, string $schemaName, array $schema): array
+    public function structured(string $instructions, string $input, string $schemaName, array $schema, array $images = []): array
     {
+        $pictures = array_map(fn (array $image): array => [
+            'type' => 'image_url',
+            'image_url' => ['url' => "data:{$image['mimeType']};base64,".base64_encode($image['bytes'])],
+        ], $images);
+
         $response = $this->request(90)->post('chat/completions', [
             'model' => config('services.openai.model'),
             'messages' => [
                 ['role' => 'system', 'content' => $instructions],
-                ['role' => 'user', 'content' => $input],
+                ['role' => 'user', 'content' => $pictures === [] ? $input : [['type' => 'text', 'text' => $input], ...$pictures]],
             ],
             'response_format' => [
                 'type' => 'json_schema',
@@ -72,6 +80,32 @@ final class OpenAi
             'output_format' => 'jpeg',
         ])->throw();
 
+        return $this->picture($response);
+    }
+
+    /**
+     * Картинка, переделанная из исходной по описанию.
+     *
+     * @throws ConnectionException|RequestException|RuntimeException
+     */
+    public function editedImage(string $source, string $mimeType, string $prompt, string $size): string
+    {
+        $response = $this->request(110)
+            ->attach('image[]', $source, 'source.'.Str::after($mimeType, '/'), ['Content-Type' => $mimeType])
+            ->post('images/edits', [
+                'model' => config('services.openai.image_model'),
+                'prompt' => $prompt,
+                'size' => $size,
+                // На исходной картинке обычно есть надписи: на низком качестве они нечитаемы
+                'quality' => 'medium',
+                'output_format' => 'jpeg',
+            ])->throw();
+
+        return $this->picture($response);
+    }
+
+    private function picture(Response $response): string
+    {
         $bytes = base64_decode((string) $response->json('data.0.b64_json'), true);
 
         if ($bytes === false || $bytes === '') {
@@ -87,7 +121,6 @@ final class OpenAi
             ->withToken(config('services.openai.key'))
             ->withOptions(array_filter(['proxy' => config('services.openai.proxy')]))
             ->acceptJson()
-            ->asJson()
             ->connectTimeout(10)
             ->timeout($timeout);
     }

@@ -6,6 +6,7 @@ use App\Enums\BlockType;
 use App\Enums\FormStatus;
 use App\Models\Form;
 use App\Models\FormBlock;
+use App\Models\Image;
 use App\Models\User;
 use App\Support\RichText;
 use Illuminate\Support\Facades\DB;
@@ -60,18 +61,25 @@ final class AiFormCloner
     public function clone(Form $form, User $user, string $request): array
     {
         $blocks = $form->blocks()->get()->values();
+        $pictures = array_filter(['cover' => $this->picture($form->cover_image_id), 'avatar' => $this->picture($form->avatar_image_id)]);
 
         $answer = $this->openAi->structured(
             $this->instructions(),
-            json_encode(['request' => $request, 'form' => $this->describe($form, $blocks->all())], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            json_encode([
+                'request' => $request,
+                'form' => $this->describe($form, $blocks->all()),
+                // В каком порядке приложены картинки исходной формы
+                'attachedImages' => array_keys($pictures),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'form_clone',
             $this->schema(),
+            array_values($pictures),
         );
 
         $notes = [];
         $columns = $this->formColumns(is_array($answer['form'] ?? null) ? $answer['form'] : [], $notes);
         $newBlocks = $this->blocks(is_array($answer['blocks'] ?? null) ? $answer['blocks'] : [], $blocks->all(), $notes);
-        $columns += $this->images($answer, $user, $notes);
+        $columns += $this->images($answer, $pictures, $user, $notes);
 
         $copy = DB::transaction(function () use ($form, $user, $columns, $newBlocks): Form {
             $copy = $form->replicate();
@@ -122,7 +130,11 @@ final class AiFormCloner
         - Других типов блоков нет: свободного текстового поля, загрузки файлов, даты и времени визита нет. Ближайшая замена свободному вопросу — ListOptions с canFreeText.
         - Для не относящихся к блоку свойств ставь null.
 
-        Картинки: cover — обложка формы (широкая, 3:2), avatar — аватар (квадрат). action: keep — оставить, remove — убрать, generate — сгенерировать новую; для generate напиши в prompt подробное описание картинки на английском, без текста и надписей на изображении. Загруженную пользователем картинку изменить нельзя — только сгенерировать новую с нуля. Картинка по твоему описанию генерируется сразу, в отчёте пиши о ней как о готовой.
+        Картинки: cover — обложка (баннер) формы, широкая, 3:2; avatar — аватар, квадрат. Текущие картинки исходной формы приложены к сообщению в порядке attachedImages — учитывай, что на них изображено и написано, когда правишь тексты формы.
+        action: keep — оставить, remove — убрать, edit — переделать исходную картинку, generate — нарисовать новую с нуля.
+        - edit возможен, только если картинка приложена. Выбирай его, когда просят изменить текущий баннер или аватар: поменять надпись, цвета, фон, деталь. В prompt опиши на английском, что именно изменить и что сохранить; новый текст надписи приводи дословно, на языке формы, в кавычках.
+        - generate: в prompt подробное описание картинки на английском, без текста и надписей на изображении, если о надписи не просили.
+        Картинка создаётся сразу по твоему описанию, в отчёте пиши о ней как о готовой.
 
         Нельзя менять: интеграции и webhook, счётчики и пиксели, уведомления, заявки, статистику. Они переносятся в копию как есть.
 
@@ -198,7 +210,7 @@ final class AiFormCloner
         $strings = ['type' => 'array', 'items' => ['type' => 'string']];
         $text = ['type' => ['string', 'null']];
         $flag = ['type' => ['boolean', 'null']];
-        $image = $object(['action' => ['type' => 'string', 'enum' => ['keep', 'remove', 'generate']], 'prompt' => $text]);
+        $image = $object(['action' => ['type' => 'string', 'enum' => ['keep', 'remove', 'edit', 'generate']], 'prompt' => $text]);
 
         return $object([
             'summary' => ['type' => 'string'],
@@ -426,10 +438,11 @@ final class AiFormCloner
      * Новые обложка и аватар. Если картинку сгенерировать не удалось, остаётся прежняя.
      *
      * @param  array<string, mixed>  $answer
+     * @param  array<string, array{bytes: string, mimeType: string}>  $pictures  Картинки исходной формы
      * @param  list<string>  $notes
      * @return array<string, string|null>
      */
-    private function images(array $answer, User $user, array &$notes): array
+    private function images(array $answer, array $pictures, User $user, array &$notes): array
     {
         $columns = [];
 
@@ -441,7 +454,7 @@ final class AiFormCloner
                 $columns[$image['column']] = null;
             }
 
-            if ($action !== 'generate') {
+            if (! in_array($action, ['generate', 'edit'], true)) {
                 continue;
             }
 
@@ -450,7 +463,12 @@ final class AiFormCloner
                     throw new \RuntimeException('Модель не описала картинку.');
                 }
 
-                $columns[$image['column']] = $this->storeImage($this->openAi->image(mb_substr($prompt, 0, 4000), $image['size']), $user);
+                $prompt = mb_substr($prompt, 0, 4000);
+                $source = $action === 'edit' ? ($pictures[$key] ?? null) : null;
+
+                $columns[$image['column']] = $this->storeImage($source === null
+                    ? $this->openAi->image($prompt, $image['size'])
+                    : $this->openAi->editedImage($source['bytes'], $source['mimeType'], $prompt, $image['size']), $user);
             } catch (Throwable $exception) {
                 report($exception);
                 $notes[] = "Не удалось сгенерировать {$image['label']} — картинка оставлена как в исходной форме.";
@@ -458,6 +476,25 @@ final class AiFormCloner
         }
 
         return $columns;
+    }
+
+    /**
+     * Файл картинки формы, чтобы показать его модели. Null — картинки нет или файл не читается.
+     *
+     * @return array{bytes: string, mimeType: string}|null
+     */
+    private function picture(?string $imageId): ?array
+    {
+        $image = $imageId === null ? null : Image::find($imageId);
+
+        try {
+            $bytes = $image === null ? null : Storage::disk(config('leadforms.images.disk'))->get($image->path);
+        } catch (Throwable $exception) {
+            report($exception);
+            $bytes = null;
+        }
+
+        return blank($bytes) ? null : ['bytes' => $bytes, 'mimeType' => $image->mime_type];
     }
 
     private function storeImage(string $bytes, User $user): string

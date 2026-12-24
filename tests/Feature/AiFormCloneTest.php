@@ -22,6 +22,10 @@ class AiFormCloneTest extends TestCase
 
     private const string IMAGE_URL = 'api.openai.com/v1/images/generations';
 
+    private const string EDIT_URL = 'api.openai.com/v1/images/edits';
+
+    private const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -101,10 +105,9 @@ class AiFormCloneTest extends TestCase
         $user = User::factory()->create();
         $avatar = $user->images()->create(['path' => 'images/a.png', 'mime_type' => 'image/png', 'size' => 1]);
         $form = Form::factory()->for($user)->create(['avatar_image_id' => $avatar->id]);
-        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
         $this->fakeAnswer(
             ['cover' => ['action' => 'generate', 'prompt' => 'Dance studio'], 'avatar' => ['action' => 'remove', 'prompt' => null], 'blocks' => []],
-            Http::response(['data' => [['b64_json' => base64_encode($png)]]]),
+            Http::response(['data' => [['b64_json' => self::PNG]]]),
         );
 
         $response = $this->actingAs($user)->postJson("/api/forms/{$form->id}/ai-clone", ['prompt' => 'Нарисуй обложку, убери аватар']);
@@ -114,6 +117,30 @@ class AiFormCloneTest extends TestCase
         $this->assertSame([$user->id, 'image/png'], [$cover->user_id, $cover->mime_type]);
         Storage::disk('local')->assertExists($cover->path);
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), self::IMAGE_URL) && $request['prompt'] === 'Dance studio' && $request['size'] === '1536x1024');
+    }
+
+    public function test_model_sees_the_cover_of_the_form_and_the_new_cover_is_made_from_it(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        Storage::disk('local')->put('images/banner.png', base64_decode(self::PNG));
+        $banner = $user->images()->create(['path' => 'images/banner.png', 'mime_type' => 'image/png', 'size' => 70]);
+        $form = Form::factory()->for($user)->create(['cover_image_id' => $banner->id]);
+        $this->fakeAnswer(['cover' => ['action' => 'edit', 'prompt' => 'Replace the headline with "Скидка 20%"'], 'blocks' => []]);
+
+        $response = $this->actingAs($user)->postJson("/api/forms/{$form->id}/ai-clone", ['prompt' => 'Поменяй надпись на баннере']);
+
+        $response->assertCreated()->assertJsonPath('report.failed', []);
+        $this->assertNotSame($banner->id, $response->json('data.coverImageId'));
+        Storage::disk('local')->assertExists(Image::findOrFail($response->json('data.coverImageId'))->path);
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), self::CHAT_URL)
+            && $request['messages'][1]['content'][1]['image_url']['url'] === 'data:image/png;base64,'.self::PNG
+            && str_contains($request['messages'][1]['content'][0]['text'], '"attachedImages":["cover"]'));
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), self::EDIT_URL)
+            && $request->isMultipart()
+            && str_contains($request->body(), 'Replace the headline with "Скидка 20%"')
+            && str_contains($request->body(), base64_decode(self::PNG)));
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), self::IMAGE_URL));
     }
 
     public function test_copy_keeps_the_cover_and_reports_it_when_image_generation_fails(): void
@@ -233,6 +260,7 @@ class AiFormCloneTest extends TestCase
                 'summary' => '', 'done' => [], 'failed' => [], 'comments' => [], 'form' => [], 'cover' => $keep, 'avatar' => $keep, ...$answer,
             ])]]]]),
             self::IMAGE_URL => $image ?? Http::response(status: 500),
+            self::EDIT_URL => Http::response(['data' => [['b64_json' => self::PNG]]]),
         ]);
     }
 

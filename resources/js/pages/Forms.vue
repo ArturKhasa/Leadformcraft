@@ -261,15 +261,11 @@ async function remove(form) {
                         </dl>
                     </div>
                 </RouterLink>
-                <div class="mt-auto flex flex-wrap gap-2 border-t border-neutral-200 p-3">
-                    <RouterLink :to="{ name: 'form', params: { id: form.id }, query: { tab: 'leads' } }" class="btn">Заявки</RouterLink>
-                    <button type="button" class="btn" :disabled="copying === form.id" :aria-label="`Копировать форму «${form.name}»`" @click="duplicate(form)">
-                        {{ copying === form.id ? 'Копируем…' : 'Копировать' }}
-                    </button>
+                <div class="mt-auto flex flex-col gap-2 border-t border-neutral-200 p-3">
                     <button
                         v-if="aiQuota?.enabled"
                         type="button"
-                        class="btn btn-ai"
+                        class="btn btn-ai w-full"
                         aria-haspopup="dialog"
                         :aria-label="`Клонировать форму «${form.name}» с ИИ`"
                         @click="aiCloneDialog.open(form)"
@@ -279,9 +275,33 @@ async function remove(form) {
                         </svg>
                         Клонировать с ИИ
                     </button>
-                    <button v-if="form.status === 'active'" type="button" class="btn" @click="setStatus(form, 'archive')">В архив</button>
-                    <button v-else type="button" class="btn" @click="setStatus(form, 'active')">Вернуть</button>
-                    <button type="button" class="btn btn-danger ml-auto" @click="remove(form)">Удалить</button>
+                    <div class="flex items-center gap-2">
+                        <RouterLink :to="{ name: 'form', params: { id: form.id }, query: { tab: 'leads' } }" class="btn">Заявки</RouterLink>
+                        <button type="button" class="btn" :disabled="copying === form.id" :aria-label="`Копировать форму «${form.name}»`" @click="duplicate(form)">
+                            {{ copying === form.id ? 'Копируем…' : 'Копировать' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn ml-auto px-2"
+                            :title="form.status === 'active' ? 'В архив' : 'Вернуть из архива'"
+                            :aria-label="form.status === 'active' ? `Отправить форму «${form.name}» в архив` : `Вернуть форму «${form.name}» из архива`"
+                            @click="setStatus(form, form.status === 'active' ? 'archive' : 'active')"
+                        >
+                            <svg viewBox="0 0 20 20" class="size-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <template v-if="form.status === 'active'">
+                                    <path d="M3 4.5h14v3H3zM4.5 7.5v8h11v-8M8 11h4" />
+                                </template>
+                                <template v-else>
+                                    <path d="M4 8 7 5M4 8l3 3M4 8h8a4 4 0 0 1 0 8H9" />
+                                </template>
+                            </svg>
+                        </button>
+                        <button type="button" class="btn btn-danger px-2" title="Удалить" :aria-label="`Удалить форму «${form.name}»`" @click="remove(form)">
+                            <svg viewBox="0 0 20 20" class="size-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 5.5h12M8 5.5V4h4v1.5M5.5 5.5l.7 10h7.6l.7-10M8.5 8.5v4.5M11.5 8.5v4.5" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             </li>
         </ul>
