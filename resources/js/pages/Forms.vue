@@ -73,12 +73,49 @@ async function createForm() {
 
     try {
         const { data } = await api.post('/forms');
-        router.push({ name: 'form', params: { id: data.data.id } });
+        const tab = await offerIntegration(data.data.id);
+        router.push({ name: 'form', params: { id: data.data.id }, query: tab ? { tab } : {} });
     } catch (error) {
         message.value = errorMessage(error, 'Не удалось создать форму.');
     } finally {
         creating.value = false;
     }
+}
+
+// Новая форма не получает интеграцию пространства сама, и без вопроса заявки молча не доходили бы до CRM.
+// Возвращает вкладку, на которой форму нужно открыть, если интеграцию осталось выбрать вручную.
+async function offerIntegration(formId) {
+    const webhookUrl = `/forms/${formId}/webhook`;
+    let settings;
+
+    try {
+        settings = (await api.get(webhookUrl)).data;
+    } catch {
+        return null;
+    }
+
+    if (settings.integrationId || !settings.integrations.length) {
+        return null;
+    }
+
+    if (settings.integrations.length > 1) {
+        return confirm('В пространстве несколько интеграций с CRM. Выбрать, куда отправлять заявки этой формы?') ? 'webhook' : null;
+    }
+
+    const [integration] = settings.integrations;
+
+    if (!confirm(`Отправлять заявки этой формы в интеграцию «${integration.name}»?`)) {
+        return null;
+    }
+
+    try {
+        await api.put(webhookUrl, { url: settings.url, onCompleted: settings.onCompleted, onMissed: settings.onMissed, integrationId: integration.id });
+    } catch {
+        // Согласие не сохранилось — открываем настройки отправки, чтобы это было видно.
+        return 'webhook';
+    }
+
+    return null;
 }
 
 async function duplicate(form) {
