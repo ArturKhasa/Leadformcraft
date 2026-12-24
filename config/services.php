@@ -74,6 +74,16 @@ return [
         'vat_code' => (int) env('YOOKASSA_VAT_CODE', 1),
     ],
 
+    // OpenAI правит копию формы по просьбе пользователя («Клонировать с ИИ»). Без ключа кнопка не показывается.
+    'openai' => [
+        'key' => env('OPENAI_API_KEY'),
+        'api_url' => env('OPENAI_API_URL', 'https://api.openai.com/v1'),
+        // Прокси (http://логин:пароль@адрес:порт): нужен там, откуда OpenAI недоступен напрямую
+        'proxy' => env('OPENAI_PROXY'),
+        'model' => env('OPENAI_MODEL', 'gpt-6.2-sol'),
+        'image_model' => env('OPENAI_IMAGE_MODEL', 'gpt-image-2.6-flare'),
+    ],
+
     // Счётчик Яндекс Метрики на лендинге; ставится только в production. Пустое значение отключает счётчик.
     'yandex_metrika' => [
         'counter_id' => env('YANDEX_METRIKA_COUNTER_ID', '114910094'),

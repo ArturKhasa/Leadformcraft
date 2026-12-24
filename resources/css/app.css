@@ -45,6 +45,11 @@
         @apply border-brand-600 bg-brand-600 font-semibold text-white hover:border-brand-700 hover:bg-brand-700;
     }
 
+    /* Действия с нейросетью: градиент от фирменного фиолетового к розовому */
+    .btn-ai {
+        @apply border-transparent bg-linear-to-r from-brand-600 to-fuchsia-500 font-semibold text-white shadow-sm shadow-brand-600/30 hover:from-brand-700 hover:to-fuchsia-600 hover:bg-transparent;
+    }
+
     .btn-danger {
         @apply border-red-200 text-red-700 hover:bg-red-50;
     }

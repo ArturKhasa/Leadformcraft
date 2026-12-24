@@ -48,6 +48,20 @@ return [
         'allow_private_hosts' => (bool) env('LEADFORMS_WEBHOOK_ALLOW_PRIVATE', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Клонирование с ИИ
+    |--------------------------------------------------------------------------
+    |
+    | Сколько раз в сутки (по московскому времени) один пользователь может
+    | клонировать форму с правками нейросети.
+    |
+    */
+
+    'ai_clone' => [
+        'daily_limit' => (int) env('LEADFORMS_AI_CLONE_DAILY_LIMIT', 3),
+    ],
+
     'images' => [
         'disk' => env('LEADFORMS_IMAGES_DISK', 'local'),
         'max_kilobytes' => 5120,

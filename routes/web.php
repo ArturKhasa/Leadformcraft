@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiFormCloneController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\FormAnalyticsController;
 use App\Http\Controllers\FormBlockController;
@@ -99,6 +100,8 @@ Route::prefix('api')->group(function () {
 
             Route::post('/events', [ProductEventController::class, 'store'])->middleware('throttle:60,1')->name('events.store');
 
+            Route::get('/ai-clone', [AiFormCloneController::class, 'show'])->name('ai-clone.show');
+
             Route::get('/forms', [FormController::class, 'index'])->name('forms.index');
             Route::post('/forms', [FormController::class, 'store'])->name('forms.store');
 
@@ -112,6 +115,8 @@ Route::prefix('api')->group(function () {
                     Route::get('/analytics', FormAnalyticsController::class)->name('forms.analytics');
                     // Копию может сделать любой, кто видит форму; копия достаётся ему
                     Route::post('/duplicate', [FormController::class, 'duplicate'])->middleware('throttle:30,1')->name('forms.duplicate');
+                    // Копия с правками нейросети: суточный лимит на пользователя считает сам контроллер
+                    Route::post('/ai-clone', [AiFormCloneController::class, 'store'])->middleware('throttle:10,1')->name('forms.ai-clone');
                 });
 
                 Route::middleware('can:update,form')->group(function () {

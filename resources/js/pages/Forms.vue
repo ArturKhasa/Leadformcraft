@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api';
 import { isAdmin } from '../auth';
+import AiCloneDialog from '../components/AiCloneDialog.vue';
 import AppLayout from '../layouts/AppLayout.vue';
 import { imageUrl, themeGradient } from '../lib/constants';
 import { errorMessage, formatDate, plural } from '../lib/format';
@@ -18,6 +19,9 @@ const creating = ref(false);
 const copying = ref(null);
 const message = ref('');
 const tariff = ref(null);
+const aiCloneDialog = ref(null);
+// Клонирование с ИИ: включено ли и сколько попыток осталось на сегодня.
+const aiQuota = ref(null);
 
 let searchTimer = null;
 
@@ -47,7 +51,18 @@ async function loadTariff() {
     }
 }
 
-onMounted(load);
+async function loadAiQuota() {
+    try {
+        aiQuota.value = (await api.get('/ai-clone')).data;
+    } catch {
+        // Без нейросети список форм работает как обычно.
+    }
+}
+
+onMounted(() => {
+    load();
+    loadAiQuota();
+});
 
 watch(
     () => [filters.status, filters.sort, filters.owner],
@@ -251,6 +266,19 @@ async function remove(form) {
                     <button type="button" class="btn" :disabled="copying === form.id" :aria-label="`Копировать форму «${form.name}»`" @click="duplicate(form)">
                         {{ copying === form.id ? 'Копируем…' : 'Копировать' }}
                     </button>
+                    <button
+                        v-if="aiQuota?.enabled"
+                        type="button"
+                        class="btn btn-ai"
+                        aria-haspopup="dialog"
+                        :aria-label="`Клонировать форму «${form.name}» с ИИ`"
+                        @click="aiCloneDialog.open(form)"
+                    >
+                        <svg viewBox="0 0 24 24" class="size-4 shrink-0" fill="currentColor" aria-hidden="true">
+                            <path d="M9.5 2.5 11.6 8a2 2 0 0 0 1.2 1.2l5.5 2.1-5.5 2.1a2 2 0 0 0-1.2 1.2L9.5 20l-2.1-5.4a2 2 0 0 0-1.2-1.2L.8 11.3l5.4-2.1A2 2 0 0 0 7.4 8l2.1-5.5ZM19 1l.9 2.4a1 1 0 0 0 .6.6L23 5l-2.5.9a1 1 0 0 0-.6.6L19 9l-.9-2.5a1 1 0 0 0-.6-.6L15 5l2.5-1a1 1 0 0 0 .6-.6L19 1Zm0 14 .9 2.4a1 1 0 0 0 .6.6l2.5 1-2.5.9a1 1 0 0 0-.6.6L19 23l-.9-2.5a1 1 0 0 0-.6-.6L15 19l2.5-1a1 1 0 0 0 .6-.6L19 15Z" />
+                        </svg>
+                        Клонировать с ИИ
+                    </button>
                     <button v-if="form.status === 'active'" type="button" class="btn" @click="setStatus(form, 'archive')">В архив</button>
                     <button v-else type="button" class="btn" @click="setStatus(form, 'active')">Вернуть</button>
                     <button type="button" class="btn btn-danger ml-auto" @click="remove(form)">Удалить</button>
@@ -263,5 +291,7 @@ async function remove(form) {
             <span class="text-neutral-600">{{ filters.page }} из {{ lastPage }}</span>
             <button type="button" class="btn" :disabled="filters.page >= lastPage" @click="filters.page++">Вперёд</button>
         </nav>
+
+        <AiCloneDialog ref="aiCloneDialog" v-model:quota="aiQuota" @cloned="load" />
     </AppLayout>
 </template>
